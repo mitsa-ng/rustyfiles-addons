@@ -18,8 +18,13 @@ the next time the add-on's tab is opened.
 ## What it needs
 
 rustyfiles with add-on tabs: `rustyfiles-addon-tabs.patch`, against
-[gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles). The macOS app only; the
-Windows and Linux apps do not show add-on tabs yet, so the builds for them here are untried.
+[gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) at the commit in
+`host/upstream`. Builds of it for macOS, Windows and Linux are in the releases named
+`rustyfiles-<commit>-r<n>` (not signed). `.github/workflows/host.yml` builds Windows and Linux,
+starts each with a demo add-on in a tab and checks the page is on screen.
+
+On Linux an add-on's page is shown in its tab under X11, or XWayland on a Wayland desktop;
+run natively on Wayland, the tab offers to open the page in the browser instead.
 
 ## Installing one
 
