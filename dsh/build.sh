@@ -30,7 +30,8 @@ have=${have%% *}
 [ -n "$want" ] && [ "$want" = "$have" ] || { echo "Node.js download does not match its checksum" >&2; exit 1; }
 rm -rf "$cache/$name"
 if [ "$os" = win ]; then
-    unzip -q "$cache/$archive" -d "$cache"
+    # (the Windows runner's shell has no unzip; 7-Zip is what scripts/release.sh packs with too)
+    7z x "$cache/$archive" -o"$cache" >/dev/null
     node="$cache/$name/node.exe"
     npm() { PATH="$cache/$name:$PATH" "$node" "$cache/$name/node_modules/npm/bin/npm-cli.js" "$@"; }
 else
