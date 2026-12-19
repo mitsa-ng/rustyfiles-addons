@@ -3,24 +3,24 @@
     {
       "id": "dsh",
       "name": "DSH",
-      "version": "0.3.0-rc.4-r3",
+      "version": "0.3.0-rc.4-r4",
       "license": "MIT",
       "source": "https://github.com/mitsa-ng/rustyfiles-addons",
       "update": "https://raw.githubusercontent.com/mitsa-ng/rustyfiles-addons/main/addons.json",
       "files": {
         "linux-x64": {
-          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-0.3.0-rc.4-r3/dsh-0.3.0-rc.4-r3-linux-x64.zip",
-          "sha256": "dc233fe2c95b7110c80db634799433a5aa985814cc719cf285c337b8314d75d4",
-          "size": 182351390,
+          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-0.3.0-rc.4-r4/dsh-0.3.0-rc.4-r4-linux-x64.zip",
+          "sha256": "5b733f2ced8c54a2f0bcf1dbc52d2429434f037574ba4b73b14f0bb33d14d189",
+          "size": 80091700,
           "base": {
-            "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-base-ee56ef75e321/dsh-base-ee56ef75e321-linux-x64.zip",
-            "sha256": "add7f1368070c9bc2f54bfa2d48e75b44f9fdc5d6a2e096d754d3930c5c9b386",
-            "size": 115668523
+            "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-base-70bace641735/dsh-base-70bace641735-linux-x64.zip",
+            "sha256": "caabf07a3e1b6f11e98feb1bdd92eab2c9d44a056c1f341bd2a784ec3e278918",
+            "size": 217920093
           }
         },
         "macos-arm64": {
-          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-0.3.0-rc.4-r3/dsh-0.3.0-rc.4-r3-macos-arm64.zip",
-          "sha256": "083a119038196229592421421c9127fa5f71b1b50c173dbc6ce50b58607d6006",
+          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-0.3.0-rc.4-r4/dsh-0.3.0-rc.4-r4-macos-arm64.zip",
+          "sha256": "1d2b22069651ebed1db476ede2e8e178cc2bb4aaa06883bfb2a4c98dbabb46ac",
           "size": 80397023,
           "base": {
             "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-base-55b4d1ac04f4/dsh-base-55b4d1ac04f4-macos-arm64.zip",
@@ -33,20 +33,25 @@
     {
       "id": "mangodisk",
       "name": "MangoDisk",
-      "version": "3.0.2-r4",
+      "version": "3.0.2-r5",
       "license": "GPL-3.0-only",
       "source": "https://github.com/mitsa-ng/rustyfiles-addons",
       "update": "https://raw.githubusercontent.com/mitsa-ng/rustyfiles-addons/main/addons.json",
       "files": {
         "linux-x64": {
-          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/mangodisk-3.0.2-r4/mangodisk-3.0.2-r4-linux-x64.zip",
-          "sha256": "4d21154e47fa528ad247f1fa1ab82860694b533f47908e63ba411b01efafba22",
+          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/mangodisk-3.0.2-r5/mangodisk-3.0.2-r5-linux-x64.zip",
+          "sha256": "1b3340a306f2f86e8254310b7a20efcc3784b331f7cf8546e73bbbf24988a7e1",
           "size": 16895314
         },
         "macos-arm64": {
-          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/mangodisk-3.0.2-r4/mangodisk-3.0.2-r4-macos-arm64.zip",
-          "sha256": "50c33e5ea81fff02a8c66e0221a7d082188446bd740034b770df460a0f2f866e",
+          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/mangodisk-3.0.2-r5/mangodisk-3.0.2-r5-macos-arm64.zip",
+          "sha256": "23873550b3f073b91f61565e57fc4ecbf27feddedddd01bae5f7a63482161cc1",
           "size": 15937209
+        },
+        "x64": {
+          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/mangodisk-3.0.2-r5/mangodisk-3.0.2-r5-x64.zip",
+          "sha256": "225dabc74630170476c8f3c6157ed4929d6a2ef02ef9c6a7c55b524c378e74e8",
+          "size": 19335521
         }
       }
     }
