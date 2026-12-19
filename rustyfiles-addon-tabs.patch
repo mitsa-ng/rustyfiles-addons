@@ -216,10 +216,27 @@ index 0000000..12a5294
 +    }
 +}
 diff --git a/macos/Sources/RustyFiles/Addons.swift b/macos/Sources/RustyFiles/Addons.swift
-index 0505099..41e19fe 100644
+index 0505099..923063c 100644
 --- a/macos/Sources/RustyFiles/Addons.swift
 +++ b/macos/Sources/RustyFiles/Addons.swift
-@@ -34,6 +34,9 @@ enum Addons {
+@@ -25,6 +25,16 @@ enum Addons {
+         let url: String
+         let sha256: String
+         let size: UInt64?
++        /// A second zip the version sits on: what rarely changes (a runtime, libraries), kept
++        /// as `<id>/base-<its SHA-256's start>` and shared by every version that names it, so
++        /// an update fetches only the rest. The version finds it as its own `base` folder.
++        let base: Layer?
++    }
++
++    struct Layer: Decodable, Sendable {
++        let url: String
++        let sha256: String
++        let size: UInt64?
+     }
+ 
+     struct Info: Decodable, Sendable {
+@@ -34,6 +44,9 @@ enum Addons {
          let license: String
          let source: String
          let files: [String: FileRef]?
@@ -229,7 +246,7 @@ index 0505099..41e19fe 100644
          var file: FileRef? { files?[Addons.platform] }
      }
  
-@@ -41,7 +44,9 @@ enum Addons {
+@@ -41,7 +54,9 @@ enum Addons {
      private struct Installed: Codable { let version: String; let program: String }
  
      static var root: URL {
@@ -240,7 +257,7 @@ index 0505099..41e19fe 100644
              .appendingPathComponent("rustyfiles", isDirectory: true).appendingPathComponent("addons", isDirectory: true)
      }
  
-@@ -50,7 +55,23 @@ enum Addons {
+@@ -50,7 +65,23 @@ enum Addons {
          let source = ProcessInfo.processInfo.environment["RF_ADDONS_MANIFEST"]
          let url = source.map { $0.hasPrefix("http") ? URL(string: $0)! : URL(fileURLWithPath: $0) } ?? manifestURL
          let data = try fetch(url)
@@ -259,13 +276,13 @@ index 0505099..41e19fe 100644
 +            else { return nil }
 +            return listed.first {
 +                $0.id == addon.id && $0.version.range(of: #"^[A-Za-z0-9][A-Za-z0-9._+-]*\z"#, options: .regularExpression) != nil
-+                    && !["addon.json", "installed.json"].contains($0.version)
++                    && !["addon.json", "installed.json"].contains($0.version) && !$0.version.hasPrefix("base-")
 +            }
 +        }
      }
  
      /// The installed version of `id` and its program, if it is installed.
-@@ -65,6 +86,36 @@ enum Addons {
+@@ -65,6 +96,36 @@ enum Addons {
  
      static func program(_ id: String) -> URL? { installed(id)?.program }
  
@@ -302,7 +319,7 @@ index 0505099..41e19fe 100644
      /// Whether `a` is a newer version than `b` ("0.2.0" > "0.1.9"; a leading "v" is ignored).
      static func newer(_ a: String, than b: String) -> Bool {
          func parts(_ s: String) -> [Int] { s.trimmingCharacters(in: CharacterSet(charactersIn: "v")).split(separator: ".").map { Int($0.prefix { $0.isNumber }) ?? 0 } }
-@@ -77,7 +128,8 @@ enum Addons {
+@@ -77,33 +138,61 @@ enum Addons {
      }
  
      /// Downloads, checks and unpacks `info`, then makes it the version in use. Blocks.
@@ -312,11 +329,66 @@ index 0505099..41e19fe 100644
          guard let file = info.file, let url = URL(string: file.url) else {
              throw FileOps.Failure(message: String(localized: "\(info.name) is not available for this Mac yet."))
          }
-@@ -100,10 +152,13 @@ enum Addons {
-         unzip.waitUntilExit()
-         try? fm.removeItem(at: zip)
-         guard unzip.terminationStatus == 0 else { throw FileOps.Failure(message: String(localized: "\(info.name) could not be unpacked.")) }
+-        let data = try fetch(url, progress: progress, expected: file.size ?? 0)
+-        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+-        guard digest == file.sha256.lowercased() else {
+-            throw FileOps.Failure(message: String(localized: "The download of \(info.name) is not the one listed (SHA-256 differs); nothing was installed."))
+-        }
+         let dir = root.appendingPathComponent(info.id, isDirectory: true)
+         let target = dir.appendingPathComponent(info.version, isDirectory: true)
+         let fm = FileManager.default
+-        try? fm.removeItem(at: target)
+-        try fm.createDirectory(at: target, withIntermediateDirectories: true)
+-        let zip = target.appendingPathComponent("download.zip")
+-        try data.write(to: zip)
+-        let unzip = Process()
+-        unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+-        unzip.arguments = ["-x", "-k", zip.path, target.path]
+-        try unzip.run()
+-        unzip.waitUntilExit()
+-        try? fm.removeItem(at: zip)
+-        guard unzip.terminationStatus == 0 else { throw FileOps.Failure(message: String(localized: "\(info.name) could not be unpacked.")) }
 -        // the program: the add-on's own name, wherever the zip put it
++        /// One zip, fetched, checked against its listed SHA-256 and unpacked into `folder`.
++        func unpack(_ url: URL, sha256: String, size: UInt64?, into folder: URL) throws {
++            let data = try fetch(url, progress: progress, expected: size ?? 0)
++            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
++            guard digest == sha256.lowercased() else {
++                throw FileOps.Failure(message: String(localized: "The download of \(info.name) is not the one listed (SHA-256 differs); nothing was installed."))
++            }
++            try? fm.removeItem(at: folder)
++            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
++            let zip = folder.appendingPathComponent("download.zip")
++            try data.write(to: zip)
++            let unzip = Process()
++            unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
++            unzip.arguments = ["-x", "-k", zip.path, folder.path]
++            try unzip.run()
++            unzip.waitUntilExit()
++            try? fm.removeItem(at: zip)
++            guard unzip.terminationStatus == 0 else { throw FileOps.Failure(message: String(localized: "\(info.name) could not be unpacked.")) }
++        }
++        // the base first, unless an earlier version left the same one: its name is its hash
++        var baseName: String?
++        if let base = file.base {
++            guard let from = URL(string: base.url), base.sha256.count == 64, base.sha256.allSatisfy(\.isHexDigit) else {
++                throw FileOps.Failure(message: String(localized: "\(info.name) could not be unpacked."))
++            }
++            let name = "base-" + base.sha256.lowercased().prefix(16)
++            let shared = dir.appendingPathComponent(name, isDirectory: true)
++            if !fm.fileExists(atPath: shared.path) {
++                let fresh = dir.appendingPathComponent(".\(name).tmp", isDirectory: true)
++                try unpack(from, sha256: base.sha256, size: base.size, into: fresh)
++                try fm.moveItem(at: fresh, to: shared)
++            }
++            baseName = name
++        }
++        try unpack(url, sha256: file.sha256, size: file.size, into: target)
++        if let baseName {
++            let link = target.appendingPathComponent("base")
++            try? fm.removeItem(at: link)
++            try fm.createSymbolicLink(atPath: link.path, withDestinationPath: "../\(baseName)")
++        }
 +        // the program: the add-on's own name, at the top if it is there (an add-on that brings
 +        // a runtime has other things of that name further in), else wherever the zip put it
          let walker = fm.enumerator(at: target, includingPropertiesForKeys: nil)
@@ -329,7 +401,7 @@ index 0505099..41e19fe 100644
              if u.lastPathComponent == info.id, fm.isExecutableFile(atPath: u.path) {
                  // by path components of the resolved paths: the walker may give /private/var/… for /var/…
                  let base = target.resolvingSymlinksInPath().pathComponents
-@@ -116,9 +171,21 @@ enum Addons {
+@@ -116,9 +205,23 @@ enum Addons {
          try record.write(to: dir.appendingPathComponent("installed.json"), options: .atomic)
          // HyperDownload: its host settings and the browsers' manifests point at the new program
          if info.id == HyperDownload.id { HyperDownload.registerBrowserHost() }
@@ -349,7 +421,9 @@ index 0505099..41e19fe 100644
 +    static func prune(_ id: String) {
 +        let dir = root.appendingPathComponent(id, isDirectory: true)
 +        guard let current = installed(id)?.version else { return }
-+        for old in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where old != current && old != "installed.json" && old != "addon.json" {
++        // the base the version in use sits on stays with it
++        let base = (try? FileManager.default.destinationOfSymbolicLink(atPath: dir.appendingPathComponent(current).appendingPathComponent("base").path)).map { ($0 as NSString).lastPathComponent }
++        for old in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where old != current && old != base && old != "installed.json" && old != "addon.json" {
 +            try? FileManager.default.removeItem(at: dir.appendingPathComponent(old))
          }
      }
@@ -675,7 +749,7 @@ index 766eed7..996e740 100644
          pages.forEach { $0.isHidden = true }
          commandBar.isHidden = false
 diff --git a/macos/Sources/RustyFiles/SelfTest.swift b/macos/Sources/RustyFiles/SelfTest.swift
-index 45722de..23a2ccb 100644
+index 45722de..2eb4a7a 100644
 --- a/macos/Sources/RustyFiles/SelfTest.swift
 +++ b/macos/Sources/RustyFiles/SelfTest.swift
 @@ -1,4 +1,5 @@
@@ -684,7 +758,7 @@ index 45722de..23a2ccb 100644
  
  /// Development aid (RF_SELFTEST): the file operation engine and its undo, run for real in a
  /// scratch folder, each step checked; prints PASS or FAIL lines and quits.
-@@ -27,6 +28,47 @@ enum SelfTest {
+@@ -27,6 +28,72 @@ enum SelfTest {
          try? "hello".write(to: a.appendingPathComponent("folder/inner/note.txt"), atomically: true, encoding: .utf8)
          let um = FileUndo.shared.manager
  
@@ -727,6 +801,31 @@ index 45722de..23a2ccb 100644
 +        if let update = offered.first { try? Addons.install(update) { _, _ in } }
 +        check(Addons.installed("demo").map { $0.version == "2.0.0" && $0.program.path.hasSuffix("/2.0.0/demo") } == true, "an add-on updates to the version its own list names, the program at the top of it")
 +        check(Addons.local().first?.name == "Demo 2", "an updated add-on keeps its description, the new version's")
++        // a version that sits on a base: the base is fetched once and kept for the next version
++        let basePack = feed.appendingPathComponent("basepack")
++        try? fm.createDirectory(at: basePack, withIntermediateDirectories: true)
++        try? Data("runtime".utf8).write(to: basePack.appendingPathComponent("runtime.txt"))
++        let baseZip = feed.appendingPathComponent("base.zip")
++        let dittoBase = Process()
++        dittoBase.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
++        dittoBase.arguments = ["-c", "-k", basePack.path, baseZip.path]
++        try? dittoBase.run()
++        dittoBase.waitUntilExit()
++        let baseSum = ((try? Data(contentsOf: baseZip)).map { SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined() }) ?? ""
++        func publishLayered(_ version: String) {
++            try? Data(#"{"addons":[{"id":"demo","name":"Demo","version":"\#(version)","license":"MIT","source":"https://example.com","files":{"\#(Addons.platform)":{"url":"\#(zip.absoluteString)","sha256":"\#(sum)","base":{"url":"\#(baseZip.absoluteString)","sha256":"\#(baseSum)"}}}}]}"#.utf8).write(to: list)
++        }
++        let demoDir = addonsRoot.appendingPathComponent("demo")
++        let sharedBase = demoDir.appendingPathComponent("base-" + baseSum.prefix(16))
++        publishLayered("3.0.0")
++        if let update = Addons.updates(for: Addons.local()).first { try? Addons.install(update) { _, _ in } }
++        check(fm.contents(atPath: demoDir.appendingPathComponent("3.0.0/base/runtime.txt").path) == Data("runtime".utf8), "a version finds the base it sits on as its own base folder")
++        try? Data("kept".utf8).write(to: sharedBase.appendingPathComponent("mark.txt"))
++        publishLayered("4.0.0")
++        if let update = Addons.updates(for: Addons.local()).first { try? Addons.install(update) { _, _ in } }
++        check(fm.fileExists(atPath: demoDir.appendingPathComponent("4.0.0/base/mark.txt").path) && !fm.fileExists(atPath: demoDir.appendingPathComponent("3.0.0").path), "the next version reuses the same base instead of fetching it again, and the old version goes")
++        publishLayered("base-0000")
++        check(Addons.updates(for: Addons.local()).isEmpty, "a version cannot take a base's name")
 +        unsetenv("RF_ADDONS_ROOT")
 +
          let sidebarOrder = AppSettings.defaultSidebarSectionOrder

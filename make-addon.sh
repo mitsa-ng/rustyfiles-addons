@@ -21,6 +21,11 @@ dir="$dest/$id"
 rm -rf "$dir"
 mkdir -p "$dir"
 /usr/bin/ditto "$payload" "$dir/$version"
+# a payload with a base beside it (dsh/build.sh): the base goes where rustyfiles keeps bases
+if [ -d "$payload-base" ]; then
+    /usr/bin/ditto "$payload-base" "$dir/base-local"
+    ln -s ../base-local "$dir/$version/base"
+fi
 cp "$payload/addon.json" "$dir/addon.json"
 printf '{"version":"%s","program":"%s"}\n' "$version" "$id" > "$dir/installed.json"
 echo "$dir"

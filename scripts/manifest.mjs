@@ -2,7 +2,7 @@
 // release: usage: node scripts/manifest.mjs <id> <version> <folder with the zips> <repo>
 // A platform this release has no zip for is left out: it has no build of this version.
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 
 const [id, version, folder, repo] = process.argv.slice(2);
 const about = JSON.parse(readFileSync(`${id}/addon.json`, 'utf8'));
@@ -12,10 +12,14 @@ const prefix = `${id}-${version}-`;
 for (const name of readdirSync(folder)) {
   if (!name.startsWith(prefix) || !name.endsWith('.zip')) continue;
   const data = readFileSync(`${folder}/${name}`);
-  files[name.slice(prefix.length, -'.zip'.length)] = {
+  const platform = name.slice(prefix.length, -'.zip'.length);
+  // the base this zip sits on, if it has one (scripts/release.sh leaves a note of it)
+  const note = `${folder}/${prefix}${platform}.base.json`;
+  files[platform] = {
     url: `https://github.com/${repo}/releases/download/${id}-${version}/${name}`,
     sha256: createHash('sha256').update(data).digest('hex'),
     size: statSync(`${folder}/${name}`).size,
+    ...(existsSync(note) ? { base: JSON.parse(readFileSync(note, 'utf8')) } : {}),
   };
 }
 const entry = { ...about, version, files };

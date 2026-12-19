@@ -48,6 +48,27 @@ jobs:
           done
           cat "$GITHUB_OUTPUT"
 
+  keepalive:
+    name: Keep the schedule
+    # GitHub turns a public repository's scheduled workflows off after 60 days without
+    # activity in it. Upstream can be quiet for that long, so a commit is made before then.
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt $(( 45 * 86400 )) ]; then
+            gh workflow enable update.yml
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Keep the schedule running"
+            git push
+          fi
+
   mangodisk:
     name: MangoDisk ${{ matrix.os }}
     needs: check
@@ -124,7 +145,7 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/release.sh dsh "$VERSION" dsh/payload
+        run: scripts/release.sh dsh "$VERSION" dsh/payload dsh/payload-base
 
   publish:
     name: List the new versions
@@ -147,8 +168,12 @@ jobs:
           for pair in "mangodisk=$MANGODISK" "dsh=$DSH"; do
             id=${pair%%=*} version=${pair#*=}
             [ -n "$version" ] || continue
-            gh release download "$id-$version" --pattern '*.zip' --dir "zips/$id"
+            gh release download "$id-$version" --pattern '*.zip' --pattern '*.base.json' --dir "zips/$id"
             node scripts/manifest.mjs "$id" "$version" "zips/$id" "$GITHUB_REPOSITORY"
+            # the five newest versions stay; a base stays as long as anything might name it
+            gh release list --limit 200 --json tagName,createdAt \
+              --jq "[.[] | select(.tagName | startswith(\"$id-\") and (startswith(\"$id-base-\") | not))] | sort_by(.createdAt) | reverse | .[5:][].tagName" \
+              | while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
           done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -5,3 +5,5 @@
 /dsh/.cache/
 /dist/
 .DS_Store
+/dsh/payload-base/
+/dsh/payload-base.id

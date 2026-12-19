@@ -18,11 +18,18 @@ if [ ! -d "$src" ]; then
 fi
 cd "$src"
 pnpm install --frozen-lockfile
-# Windows only (the script does nothing elsewhere): the helper the build embeds
-node scripts/build-privileged.mjs --release
+case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) exe=.exe ;; *) exe= ;; esac
+if [ -n "$exe" ]; then
+    # The helper MangoDisk embeds on Windows. Upstream's script refuses to package one that
+    # is not Authenticode-signed; there is no certificate here, so it is built as it is.
+    # A release helper checks its own signature before it installs its service, so in this
+    # build what needs that service (hardware sensors) reports that it is unavailable.
+    cargo build -p mangodisk-privileged --release
+    mkdir -p src-tauri/resources/privileged
+    cp target/release/MangoDiskPrivileged.exe src-tauri/resources/privileged/MangoDiskPrivileged.exe
+fi
 # upstream's build:frontend also enforces chunk size budgets that drift by toolchain
 pnpm tauri build --no-bundle --config '{"build":{"beforeBuildCommand":"pnpm exec vite build"},"identifier":"app.mangodisk.rustyfiles"}'
-case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) exe=.exe ;; *) exe= ;; esac
 out="$here/payload"
 rm -rf "$out"
 mkdir -p "$out"

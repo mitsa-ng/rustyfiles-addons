@@ -2,7 +2,10 @@
 # Builds the DSH add-on's payload: an official Node.js and the dsh package from npm, with
 # the launcher beside them, so the add-on needs nothing installed where it runs.
 # usage: build.sh <add-on version, e.g. 0.3.0-rc.4-r1>   (dsh's version, then our revision)
-# Prints the payload folder: the add-on's files for one version.
+# Leaves two folders: payload (dsh itself, new with every dsh version) and payload-base (Node.js
+# and the libraries dsh uses, which change rarely). rustyfiles keeps a base between versions, so
+# an update fetches only the first. payload-base.id names the base by what is in it.
+# Prints the payload folder.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 version=${1:?usage: build.sh <version>}
@@ -24,19 +27,45 @@ have=$(shasum -a 256 "$cache/$name.tar.xz" | awk '{ print $1 }')
 rm -rf "$cache/$name"
 tar -xJf "$cache/$name.tar.xz" -C "$cache"
 
-rm -rf "$out"
-mkdir -p "$out/node/bin" "$out/app"
+base="$here/payload-base"
+rm -rf "$out" "$base"
+mkdir -p "$out/app" "$base/node/bin" "$base/node_modules/@deepseek-ai"
 # npm builds the payload and stays behind: the add-on runs node alone
-cp "$cache/$name/bin/node" "$out/node/bin/node"
-cp "$cache/$name/LICENSE" "$out/node/LICENSE"
+cp "$cache/$name/bin/node" "$base/node/bin/node"
+cp "$cache/$name/LICENSE" "$base/node/LICENSE"
 # no settings of this machine's user: the result must not depend on them
 PATH="$cache/$name/bin:/usr/bin:/bin" npm_config_userconfig=/dev/null \
     "$cache/$name/bin/npm" install --prefix "$out/app" --no-audit --no-fund --omit=dev "@deepseek-ai/dsh@${version%-r*}"
+# The base: every library that is not dsh's own, and dsh's two packages of native programs.
+# dsh's own packages look for them one folder up, through the node_modules link.
+modules="$out/app/node_modules"
+"$cache/$name/bin/node" -e '
+const { createHash } = require("node:crypto");
+const lock = require(process.argv[1] + "/.package-lock.json");
+const own = /^node_modules\/@deepseek-ai\/(?![^/]*-(darwin|linux|win32)-(arm64|x64)(\/|$))/;
+const kept = Object.entries(lock.packages).filter(([path]) => !own.test(path)).map(([path, p]) => `${path}@${p.version} ${p.integrity || ""}`).sort();
+process.stdout.write(createHash("sha256").update(process.argv[2] + "\n" + kept.join("\n")).digest("hex").slice(0, 12));
+' "$modules" "$name" > "$here/payload-base.id"
+for entry in "$modules"/* "$modules"/.[!.]*; do
+    [ -e "$entry" ] || continue
+    [ "$(basename "$entry")" = "@deepseek-ai" ] || mv "$entry" "$base/node_modules/"
+done
+for entry in "$modules/@deepseek-ai"/*; do
+    # only the packages that are nothing but a native program for one system: one that
+    # imports dsh's own packages would not find them from the base
+    case "$(basename "$entry")" in *-darwin-arm64 | *-darwin-x64 | *-linux-arm64 | *-linux-x64 | *-win32-arm64 | *-win32-x64)
+        mv "$entry" "$base/node_modules/@deepseek-ai/" ;;
+    esac
+done
+ln -s base/node_modules "$out/node_modules"
+ln -s "$base" "$out/base"
 cp "$here/dsh" "$out/dsh"
 chmod +x "$out/dsh"
 # the host's colours for dsh's page (rustyfiles puts a tab.css it finds here into the page)
 cp "$here/tab.css" "$out/tab.css"
 sed "s/\"version\": *\"[^\"]*\"/\"version\": \"$version\"/" "$here/addon.json" > "$out/addon.json"
-"$out/node/bin/node" "$out/app/node_modules/@deepseek-ai/dsh/lib/bin.js" --version >/dev/null \
+"$out/base/node/bin/node" "$out/app/node_modules/@deepseek-ai/dsh/lib/bin.js" --version >/dev/null \
     || { echo "the bundled dsh does not start" >&2; exit 1; }
+# the link to the base was for that check: rustyfiles makes its own where it installs
+rm "$out/base"
 echo "$out"
