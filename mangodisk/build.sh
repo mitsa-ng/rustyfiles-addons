@@ -18,6 +18,8 @@ if [ ! -d "$src" ]; then
 fi
 cd "$src"
 pnpm install --frozen-lockfile
+# Windows only (the script does nothing elsewhere): the helper the build embeds
+node scripts/build-privileged.mjs --release
 # upstream's build:frontend also enforces chunk size budgets that drift by toolchain
 pnpm tauri build --no-bundle --config '{"build":{"beforeBuildCommand":"pnpm exec vite build"},"identifier":"app.mangodisk.rustyfiles"}'
 case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) exe=.exe ;; *) exe= ;; esac
