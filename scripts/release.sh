@@ -44,9 +44,9 @@ if [ -n "$base" ]; then
     # released already (the usual case): its note says where it is and what its hash is
     if ! gh release download "$base_tag" --pattern "$base_zip.json" --output "$note" 2>/dev/null; then
         pack "$base" "$PWD/$base_zip"
+        if command -v sha256sum >/dev/null; then sum=$(sha256sum "$PWD/$base_zip"); else sum=$(shasum -a 256 "$PWD/$base_zip"); fi
         printf '{"url":"https://github.com/%s/releases/download/%s/%s","sha256":"%s","size":%s}\n' \
-            "$GITHUB_REPOSITORY" "$base_tag" "$base_zip" \
-            "$(shasum -a 256 "$PWD/$base_zip" | awk '{ print $1 }')" "$(wc -c < "$PWD/$base_zip" | tr -d ' ')" > "$note"
+            "$GITHUB_REPOSITORY" "$base_tag" "$base_zip" "${sum%% *}" "$(wc -c < "$PWD/$base_zip" | tr -d ' ')" > "$note"
         cp "$note" "$PWD/$base_zip.json"
         release "$base_tag" "$id base $base_id"
         # the zip before its note: a note is the sign that its zip is there

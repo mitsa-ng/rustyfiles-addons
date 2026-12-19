@@ -8,3 +8,5 @@
 /dsh/payload-base/
 /dsh/payload-base.id
 /dsh/launcher/target/
+/host/demo-addon/target/
+/host/shots/

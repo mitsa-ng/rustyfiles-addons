@@ -1,0 +1,10 @@
+[package]
+name = "demo-addon"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "A one-page add-on for trying rustyfiles' add-on tabs where no real add-on is at hand"
+
+[[bin]]
+name = "demo"
+path = "src/main.rs"

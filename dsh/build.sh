@@ -24,7 +24,9 @@ mkdir -p "$cache"
 [ -f "$cache/$archive" ] || curl -fsSL "https://nodejs.org/dist/$NODE/$archive" -o "$cache/$archive"
 curl -fsSL "https://nodejs.org/dist/$NODE/SHASUMS256.txt" -o "$cache/SHASUMS256.txt"
 want=$(awk -v f="$archive" '$2 == f { print $1 }' "$cache/SHASUMS256.txt")
-have=$(shasum -a 256 "$cache/$archive" | awk '{ print $1 }')
+# (Git for Windows has sha256sum and no shasum; a Mac the other way round)
+if command -v sha256sum >/dev/null; then have=$(sha256sum "$cache/$archive"); else have=$(shasum -a 256 "$cache/$archive"); fi
+have=${have%% *}
 [ -n "$want" ] && [ "$want" = "$have" ] || { echo "Node.js download does not match its checksum" >&2; exit 1; }
 rm -rf "$cache/$name"
 if [ "$os" = win ]; then
