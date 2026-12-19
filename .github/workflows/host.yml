@@ -1,0 +1,110 @@
+name: rustyfiles with add-on tabs
+
+# Builds gelenmedya/rustyfiles at the commit in host/upstream with rustyfiles-addon-tabs.patch
+# for Windows and Linux, runs the tests of what the patch touches, starts the result with a
+# demo add-on in a tab and takes a picture of it, then releases the programs.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['rustyfiles-addon-tabs.patch', 'host/**', '.github/workflows/host.yml']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: host
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config \
+            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libfreetype-dev libfontconfig1-dev \
+            libwebkit2gtk-4.1-dev libgtk-3-dev xvfb imagemagick mesa-vulkan-drivers libvulkan1 dbus-x11
+      - name: rustyfiles with the patch
+        run: |
+          git -c core.autocrlf=false clone https://github.com/gelenmedya/rustyfiles rustyfiles
+          git -C rustyfiles -c advice.detachedHead=false checkout -q "$(cat host/upstream)"
+          git -C rustyfiles apply "$PWD/rustyfiles-addon-tabs.patch"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rustyfiles
+      - name: Tests of what the patch touches
+        working-directory: rustyfiles
+        run: |
+          cargo test --locked -p rf-core
+          # (rf-app's tests are built for Windows only: upstream's own do not compile on Linux)
+          if [ "$RUNNER_OS" = Windows ]; then cargo test --locked -p rf-app addon; fi
+      - name: Build
+        working-directory: rustyfiles
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher
+          else
+            cargo build --release --locked -p rf-app --bin rustyfiles --bin directlook
+          fi
+      - name: Demo add-on
+        run: cargo build --release --manifest-path host/demo-addon/Cargo.toml
+      - name: Start it with an add-on in a tab
+        env:
+          # (Linux here has no graphics card: GPUI paints black through Mesa's software Vulkan and well through GL)
+          VK_ICD_FILENAMES: ${{ runner.os == 'Linux' && '/nonexistent.json' || '' }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            host/try.sh rustyfiles/target/release host/demo-addon/target/release/demo.exe shots/windows.png
+          else
+            xvfb-run -a -s "-screen 0 1280x800x24" host/try.sh rustyfiles/target/release host/demo-addon/target/release/demo shots/linux.png
+          fi
+      - name: Keep the picture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: picture-${{ runner.os }}
+          path: shots
+          if-no-files-found: ignore
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="rustyfiles-$(cut -c1-7 host/upstream)-r$(cat host/revision)"
+          out=rustyfiles/target/release
+          if [ "$RUNNER_OS" = Windows ]; then
+            mkdir pack
+            cp "$out"/rustyfiles.exe "$out"/directlook.exe "$out"/rustyfiles-shellguard.exe "$out"/rustyfiles-elevated.exe \
+               "$out"/rustyfiles-launcher.exe "$out"/rustyfiles_dialog.dll rustyfiles/LICENSE pack/
+            (cd pack && 7z a -tzip "../$tag-windows-x64.zip" . >/dev/null)
+            file="$tag-windows-x64.zip"
+          else
+            mkdir pack
+            cp "$out"/rustyfiles "$out"/directlook rustyfiles/LICENSE rustyfiles/packaging/linux/rustyfiles.desktop pack/
+            tar -czf "$tag-linux-x64.tar.gz" -C pack .
+            file="$tag-linux-x64.tar.gz"
+          fi
+          for attempt in 1 2 3 4 5; do
+            gh release view "$tag" >/dev/null 2>&1 && break
+            gh release create "$tag" --latest=false --title "rustyfiles with add-on tabs ($tag)" \
+              --notes "gelenmedya/rustyfiles at $(cat host/upstream) with rustyfiles-addon-tabs.patch. Not signed." && break
+            sleep 5
+          done
+          gh release upload "$tag" "$file" --clobber

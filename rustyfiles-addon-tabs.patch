@@ -1,3 +1,3336 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index d13708c..6d2fc7f 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -593,6 +593,29 @@ dependencies = [
+  "syn 3.0.10",
+ ]
+ 
++[[package]]
++name = "atk"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "780a62f5d3373a8461bdc9258527bd03fe9299779446681199005712b24cc1d7"
++dependencies = [
++ "atk-sys",
++ "glib",
++ "libc",
++]
++
++[[package]]
++name = "atk-sys"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "56fd0f13d1dedae306538653b8e42034a2260d1ac3ee920e7a5c31475d7184a5"
++dependencies = [
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "atoi_simd"
+ version = "0.18.1"
+@@ -1025,6 +1048,29 @@ dependencies = [
+  "libbz2-rs-sys",
+ ]
+ 
++[[package]]
++name = "cairo-rs"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "62bf7f026ae17fe688938438ec1da2b69f69832f1428a17258f6ee9a7f6e1815"
++dependencies = [
++ "bitflags 2.13.2",
++ "cairo-sys-rs",
++ "glib",
++ "libc",
++]
++
++[[package]]
++name = "cairo-sys-rs"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ee548131103ad8f698c6725669647b9c757b3b66992dd6a026037596417bee21"
++dependencies = [
++ "glib-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "calamine"
+ version = "0.40.0"
+@@ -1106,6 +1152,12 @@ dependencies = [
+  "shlex",
+ ]
+ 
++[[package]]
++name = "cesu8"
++version = "1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6d43a04d8753f35258c91f8ec639f792891f748a1edbd759cf1dcea3382ad83c"
++
+ [[package]]
+ name = "cfb"
+ version = "0.14.0"
+@@ -1128,6 +1180,16 @@ dependencies = [
+  "web-time",
+ ]
+ 
++[[package]]
++name = "cfg-expr"
++version = "0.20.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "edd44d82755fb9210fb10d9daf8dd7e522da0efe1d5f263cffc5db07725663ff"
++dependencies = [
++ "smallvec",
++ "target-lexicon",
++]
++
+ [[package]]
+ name = "cfg-if"
+ version = "1.0.5"
+@@ -1309,6 +1371,16 @@ dependencies = [
+  "unicode-segmentation",
+ ]
+ 
++[[package]]
++name = "cookie"
++version = "0.18.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6d1051564d50bd034562c2205b1757823903e6bdf5f9cc4b0bb1d3d757889010"
++dependencies = [
++ "time",
++ "version_check",
++]
++
+ [[package]]
+ name = "core-foundation"
+ version = "0.10.1"
+@@ -1536,6 +1608,29 @@ dependencies = [
+  "rand_core 0.10.1",
+ ]
+ 
++[[package]]
++name = "cssparser"
++version = "0.38.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "11119743ad110e8c1bdccd930d7f5c30c99e5fc76a7b63ec9807e84eef0c5f59"
++dependencies = [
++ "cssparser-macros",
++ "dtoa-short",
++ "itoa",
++ "phf 0.14.0",
++ "smallvec",
++]
++
++[[package]]
++name = "cssparser-macros"
++version = "0.7.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
++dependencies = [
++ "quote",
++ "syn 3.0.10",
++]
++
+ [[package]]
+ name = "ctor"
+ version = "1.0.14"
+@@ -1757,6 +1852,15 @@ dependencies = [
+  "dirs-sys 0.5.0",
+ ]
+ 
++[[package]]
++name = "dirs"
++version = "7.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8d57d423b3c82e89b9a24ca3091fee61f456a26edbd28d26c65906f4bc1dcd8f"
++dependencies = [
++ "dirs-sys 0.5.0",
++]
++
+ [[package]]
+ name = "dirs-sys"
+ version = "0.4.1"
+@@ -1821,12 +1925,48 @@ dependencies = [
+  "litrs",
+ ]
+ 
++[[package]]
++name = "dom_query"
++version = "0.30.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b35b4f772a1a8b88e5545a67c2d3a62a93d4edccc5a68f2145fe52e39c96d275"
++dependencies = [
++ "bit-set 0.11.1",
++ "cssparser",
++ "foldhash",
++ "html5ever 0.40.1",
++ "precomputed-hash",
++ "selectors",
++ "tendril 0.5.1",
++]
++
+ [[package]]
+ name = "downcast-rs"
+ version = "1.2.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
+ 
++[[package]]
++name = "dpi"
++version = "0.1.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
++
++[[package]]
++name = "dtoa"
++version = "1.0.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4c3cf4824e2d5f025c7b531afcb2325364084a16806f6d47fbc1f5fbd9960590"
++
++[[package]]
++name = "dtoa-short"
++version = "0.3.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87"
++dependencies = [
++ "dtoa",
++]
++
+ [[package]]
+ name = "dunce"
+ version = "1.0.5"
+@@ -2243,6 +2383,15 @@ version = "0.3.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
+ 
++[[package]]
++name = "field-offset"
++version = "0.3.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3b0a5cff589680ff103df1735af675a35ebc6c8cf4e380414febcd1d08c7e26a"
++dependencies = [
++ "memoffset",
++]
++
+ [[package]]
+ name = "filedescriptor"
+ version = "0.8.3"
+@@ -2848,6 +2997,91 @@ dependencies = [
+  "slab",
+ ]
+ 
++[[package]]
++name = "gdk"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "50b79a7fa8b0e9fe6c77118e48cc00a23eb41052c190434d9cda7746418efca6"
++dependencies = [
++ "cairo-rs",
++ "gdk-pixbuf",
++ "gdk-sys",
++ "gio",
++ "glib",
++ "libc",
++ "pango",
++]
++
++[[package]]
++name = "gdk-pixbuf"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "aabb44971913eb9f7bf6747f6e88889386007d8ce8cfd1ca2735751b664e7079"
++dependencies = [
++ "gdk-pixbuf-sys",
++ "gio",
++ "glib",
++ "libc",
++]
++
++[[package]]
++name = "gdk-pixbuf-sys"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9d5209294ba3775f9b650bf78bfadeba4332089f2329b3e2f6ce0a4957a45bff"
++dependencies = [
++ "gio-sys",
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
++[[package]]
++name = "gdk-sys"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "463ac2e2f204918dcaeb3c34810bd7fe94448d2b8d4fa13a5ab45a4fc3e88e50"
++dependencies = [
++ "cairo-sys-rs",
++ "gdk-pixbuf-sys",
++ "gio-sys",
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "pango-sys",
++ "pkg-config",
++ "system-deps 9.0.1",
++]
++
++[[package]]
++name = "gdkx11"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bad7a698a74652ddba8dc348f9933f6f209fbcf3ab318f2c1fd72c6b2fa99505"
++dependencies = [
++ "gdk",
++ "gdkx11-sys",
++ "gio",
++ "glib",
++ "libc",
++ "x11",
++]
++
++[[package]]
++name = "gdkx11-sys"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a103facf2056ce28125a49501f98beb01d1e3c9477257a8e05cfc5d3d677709e"
++dependencies = [
++ "cairo-sys-rs",
++ "gdk-sys",
++ "glib-sys",
++ "libc",
++ "system-deps 9.0.1",
++ "x11",
++]
++
+ [[package]]
+ name = "generic-array"
+ version = "0.14.7"
+@@ -2935,6 +3169,36 @@ version = "0.34.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "2b83c778dfa203a4d6e56e6669997027f9ff599f84068cb77b1384f4f2a6628b"
+ 
++[[package]]
++name = "gio"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "536990682bab3b8bf68a78d298ccae69702a114290b096edf2bec6eb2e4013b3"
++dependencies = [
++ "futures-channel",
++ "futures-core",
++ "futures-io",
++ "futures-util",
++ "gio-sys",
++ "glib",
++ "libc",
++ "pin-project-lite",
++ "smallvec",
++]
++
++[[package]]
++name = "gio-sys"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b9c253490f9a475047f109bf6ccb68c407e9d186b7bfab01849188f4e669e669"
++dependencies = [
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 9.0.1",
++ "windows-sys 0.61.2",
++]
++
+ [[package]]
+ name = "gl_generator"
+ version = "0.14.0"
+@@ -2946,6 +3210,49 @@ dependencies = [
+  "xml-rs",
+ ]
+ 
++[[package]]
++name = "glib"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c9c4cbf1972a07741ae5ce9b23a582a90efc69745fc713f8b037b8d962f604da"
++dependencies = [
++ "bitflags 2.13.2",
++ "futures-channel",
++ "futures-core",
++ "futures-executor",
++ "futures-task",
++ "futures-util",
++ "gio-sys",
++ "glib-macros",
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "memchr",
++ "smallvec",
++]
++
++[[package]]
++name = "glib-macros"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d4014e54e2049108c93cf278b64e89f490849402e09b455a25dfa2098cc35093"
++dependencies = [
++ "heck",
++ "proc-macro2",
++ "quote",
++ "syn 3.0.10",
++]
++
++[[package]]
++name = "glib-sys"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8b01e8b94529c2698b98f765b887f1e001b76195c1e25d1139aa9336019e745d"
++dependencies = [
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "glob"
+ version = "0.3.4"
+@@ -3009,6 +3316,17 @@ dependencies = [
+  "gl_generator",
+ ]
+ 
++[[package]]
++name = "gobject-sys"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "07595c9ba696bd9819cb6a8df39f08078f3dd679508fe052dd558492c2053834"
++dependencies = [
++ "glib-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "gpu-allocator"
+ version = "0.28.0"
+@@ -3100,7 +3418,7 @@ dependencies = [
+  "gpui",
+  "gpui-pre-macros",
+  "gpui_sum_tree",
+- "html5ever",
++ "html5ever 0.27.0",
+  "itertools 0.14.0",
+  "jiff",
+  "lsp-types",
+@@ -3988,6 +4306,57 @@ dependencies = [
+  "subtle",
+ ]
+ 
++[[package]]
++name = "gtk"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a86cafafc177054a1d555a0b302044d2b5f82e1c1e23d152a7ba252dc6bfced0"
++dependencies = [
++ "atk",
++ "cairo-rs",
++ "field-offset",
++ "futures-channel",
++ "gdk",
++ "gdk-pixbuf",
++ "gio",
++ "glib",
++ "gtk-sys",
++ "gtk3-macros",
++ "libc",
++ "pango",
++ "pkg-config",
++]
++
++[[package]]
++name = "gtk-sys"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a0e6f055c4a2ce6598b32373595b0c9985f1c7cc448afe4f09fee33fb738b488"
++dependencies = [
++ "atk-sys",
++ "cairo-sys-rs",
++ "gdk-pixbuf-sys",
++ "gdk-sys",
++ "gio-sys",
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "pango-sys",
++ "system-deps 9.0.1",
++]
++
++[[package]]
++name = "gtk3-macros"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5fcce21fcb0c4c4fc48bab8d4eee5aacdb361f85d234756430e6e793bd3d95cf"
++dependencies = [
++ "proc-macro-crate",
++ "proc-macro2",
++ "quote",
++ "syn 3.0.10",
++]
++
+ [[package]]
+ name = "h2"
+ version = "0.4.21"
+@@ -4295,12 +4664,23 @@ checksum = "c13771afe0e6e846f1e67d038d4cb29998a6779f93c809212e4e9c32efd244d4"
+ dependencies = [
+  "log",
+  "mac",
+- "markup5ever",
++ "markup5ever 0.12.1",
+  "proc-macro2",
+  "quote",
+  "syn 2.0.119",
+ ]
+ 
++[[package]]
++name = "html5ever"
++version = "0.40.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "456a1a377e608e555d22ddab27ac0114bc7a7b4199078108e34c2aeae6c9b130"
++dependencies = [
++ "log",
++ "markup5ever 0.40.0",
++ "memchr",
++]
++
+ [[package]]
+ name = "http"
+ version = "1.6.0"
+@@ -4792,6 +5172,29 @@ version = "1.0.19"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+ 
++[[package]]
++name = "javascriptcore-rs"
++version = "2.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7481d6ae0ba570cd25ac36481911395bb00715859d520da3444ad77c08762baa"
++dependencies = [
++ "bitflags 2.13.2",
++ "glib",
++ "javascriptcore-rs-sys",
++]
++
++[[package]]
++name = "javascriptcore-rs-sys"
++version = "2.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a6d0ad3598dd4db3a85224e1447764b62f3762c9298892474a2cf3ccd1cd11ff"
++dependencies = [
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "jiff"
+ version = "1.1.1"
+@@ -4846,6 +5249,22 @@ dependencies = [
+  "jiff-tzdb",
+ ]
+ 
++[[package]]
++name = "jni"
++version = "0.21.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1a87aa2bb7d2af34197c04845522473242e1aa17c12f4935d5856491a7fb8c97"
++dependencies = [
++ "cesu8",
++ "cfg-if",
++ "combine",
++ "jni-sys 0.3.1",
++ "log",
++ "thiserror 1.0.69",
++ "walkdir",
++ "windows-sys 0.45.0",
++]
++
+ [[package]]
+ name = "jni"
+ version = "0.22.4"
+@@ -5516,21 +5935,32 @@ checksum = "16ce3abbeba692c8b8441d036ef91aea6df8da2c6b6e21c7e14d3c18e526be45"
+ dependencies = [
+  "log",
+  "phf 0.11.3",
+- "phf_codegen",
+- "string_cache",
+- "string_cache_codegen",
+- "tendril",
++ "phf_codegen 0.11.3",
++ "string_cache 0.8.9",
++ "string_cache_codegen 0.5.4",
++ "tendril 0.4.3",
+ ]
+ 
+ [[package]]
+-name = "markup5ever_rcdom"
+-version = "0.3.0"
++name = "markup5ever"
++version = "0.40.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "edaa21ab3701bfee5099ade5f7e1f84553fd19228cf332f13cd6e964bf59be18"
++checksum = "0ab3dc68ac4a0f5719e560136778c1ee716e296030d75dbd4484e37e39e3a842"
+ dependencies = [
+- "html5ever",
+- "markup5ever",
+- "tendril",
++ "log",
++ "tendril 0.5.1",
++ "web_atoms",
++]
++
++[[package]]
++name = "markup5ever_rcdom"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "edaa21ab3701bfee5099ade5f7e1f84553fd19228cf332f13cd6e964bf59be18"
++dependencies = [
++ "html5ever 0.27.0",
++ "markup5ever 0.12.1",
++ "tendril 0.4.3",
+  "xml5ever",
+ ]
+ 
+@@ -5790,6 +6220,21 @@ dependencies = [
+  "rustc-hash 1.1.0",
+ ]
+ 
++[[package]]
++name = "ndk"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c3f42e7bbe13d351b6bead8286a43aac9534b82bd3cc43e47037f012ebfd62d4"
++dependencies = [
++ "bitflags 2.13.2",
++ "jni-sys 0.3.1",
++ "log",
++ "ndk-sys",
++ "num_enum",
++ "raw-window-handle",
++ "thiserror 1.0.69",
++]
++
+ [[package]]
+ name = "ndk-sys"
+ version = "0.6.0+11769913"
+@@ -6057,6 +6502,28 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "num_enum"
++version = "0.7.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5d0bca838442ec211fa11de3a8b0e0e8f3a4522575b5c4c06ed722e005036f26"
++dependencies = [
++ "num_enum_derive",
++ "rustversion",
++]
++
++[[package]]
++name = "num_enum_derive"
++version = "0.7.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "680998035259dcfcafe653688bf2aa6d3e2dc05e98be6ab46afb089dc84f1df8"
++dependencies = [
++ "proc-macro-crate",
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
+ [[package]]
+ name = "objc-sys"
+ version = "0.3.5"
+@@ -6080,6 +6547,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8"
+ dependencies = [
+  "objc2-encode",
++ "objc2-exception-helper",
+ ]
+ 
+ [[package]]
+@@ -6244,6 +6712,15 @@ version = "4.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33"
+ 
++[[package]]
++name = "objc2-exception-helper"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c7a1c5fbb72d7735b076bb47b578523aedc40f3c439bea6dfd595c089d79d98a"
++dependencies = [
++ "cc",
++]
++
+ [[package]]
+ name = "objc2-foundation"
+ version = "0.2.2"
+@@ -6378,6 +6855,20 @@ dependencies = [
+  "objc2-foundation 0.3.2",
+ ]
+ 
++[[package]]
++name = "objc2-web-kit"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b2e5aaab980c433cf470df9d7af96a7b46a9d892d521a2cbbb2f8a4c16751e7f"
++dependencies = [
++ "bitflags 2.13.2",
++ "block2 0.6.2",
++ "objc2 0.6.5",
++ "objc2-app-kit 0.3.2",
++ "objc2-core-foundation",
++ "objc2-foundation 0.3.2",
++]
++
+ [[package]]
+ name = "object"
+ version = "0.40.0"
+@@ -6560,6 +7051,29 @@ dependencies = [
+  "windows-strings",
+ ]
+ 
++[[package]]
++name = "pango"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0b2022dbbd82e1c42bd950a6f1df9b98c796e725dce5ec275e03cbf9772e4efa"
++dependencies = [
++ "gio",
++ "glib",
++ "pango-sys",
++]
++
++[[package]]
++name = "pango-sys"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "dd6be7bdb6cde4c49703315c1818a14382ce500dce57179a8d05f1c5efe4955f"
++dependencies = [
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "parking"
+ version = "2.2.1"
+@@ -6710,6 +7224,16 @@ dependencies = [
+  "phf_shared 0.11.3",
+ ]
+ 
++[[package]]
++name = "phf_codegen"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "41b585a510fb76fdebead6897982ef2a03a21d8e6cbcca904999742a4afc6ffe"
++dependencies = [
++ "phf_generator 0.14.0",
++ "phf_shared 0.14.0",
++]
++
+ [[package]]
+ name = "phf_generator"
+ version = "0.11.3"
+@@ -7625,7 +8149,9 @@ dependencies = [
+  "futures",
+  "gpui-kit",
+  "gpui_platform_windows",
++ "gtk",
+  "image",
++ "libc",
+  "log",
+  "mail-parser",
+  "memchr",
+@@ -7655,6 +8181,8 @@ dependencies = [
+  "velopack",
+  "windows",
+  "windows-registry",
++ "wry",
++ "zip",
+  "zstd",
+ ]
+ 
+@@ -8290,7 +8818,7 @@ checksum = "1167586491e2b18b8bfbb293e8180ec17c201c4f076d7cb3070ca964e7598f98"
+ dependencies = [
+  "core-foundation",
+  "core-foundation-sys",
+- "jni",
++ "jni 0.22.4",
+  "log",
+  "once_cell",
+  "rustls",
+@@ -8468,6 +8996,23 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "selectors"
++version = "0.41.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8322aebea94a6cc288ff884e8a49bdbceef60206c400c6c46d22e62fc4fd91a6"
++dependencies = [
++ "bitflags 2.13.2",
++ "cssparser",
++ "derive_more",
++ "log",
++ "new_debug_unreachable",
++ "precomputed-hash",
++ "rustc-hash 2.1.4",
++ "servo_arc",
++ "smallvec",
++]
++
+ [[package]]
+ name = "self_cell"
+ version = "1.3.0"
+@@ -8624,6 +9169,15 @@ dependencies = [
+  "serde",
+ ]
+ 
++[[package]]
++name = "servo_arc"
++version = "0.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b4eceb519ec34d8290aaf6e46f435102f2bfa63f22b05a144fb16ab266d3b198"
++dependencies = [
++ "stable_deref_trait",
++]
++
+ [[package]]
+ name = "sevenz-rust2"
+ version = "0.24.2"
+@@ -8899,6 +9453,32 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "soup3"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "92d38b59ff6d302538efd337e15d04d61c5b909ec223c60ae4061d74605a962a"
++dependencies = [
++ "futures-channel",
++ "gio",
++ "glib",
++ "libc",
++ "soup3-sys",
++]
++
++[[package]]
++name = "soup3-sys"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "79d5d25225bb06f83b78ff8cc35973b56d45fcdd21af6ed6d2bbd67f5a6f9bea"
++dependencies = [
++ "gio-sys",
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 7.0.8",
++]
++
+ [[package]]
+ name = "spin"
+ version = "0.9.9"
+@@ -9064,6 +9644,18 @@ dependencies = [
+  "serde",
+ ]
+ 
++[[package]]
++name = "string_cache"
++version = "0.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ffa8a5dbe8b3f0bbe29d4c3225daafaeead63afdc1b65fc4c01a1384166038e6"
++dependencies = [
++ "new_debug_unreachable",
++ "parking_lot",
++ "phf_shared 0.14.0",
++ "precomputed-hash",
++]
++
+ [[package]]
+ name = "string_cache_codegen"
+ version = "0.5.4"
+@@ -9076,6 +9668,18 @@ dependencies = [
+  "quote",
+ ]
+ 
++[[package]]
++name = "string_cache_codegen"
++version = "0.11.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "928dcdf75e47626b3617a976ec205d9f057584c371c1f23b782129268d0e6edc"
++dependencies = [
++ "phf_generator 0.14.0",
++ "phf_shared 0.14.0",
++ "proc-macro2",
++ "quote",
++]
++
+ [[package]]
+ name = "strum"
+ version = "0.28.0"
+@@ -9397,6 +10001,32 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "system-deps"
++version = "7.0.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "396a35feb67335377e0251fcbc1092fc85c484bd4e3a7a54319399da127796e7"
++dependencies = [
++ "cfg-expr",
++ "heck",
++ "pkg-config",
++ "toml 1.2.3+spec-1.1.0",
++ "version-compare",
++]
++
++[[package]]
++name = "system-deps"
++version = "9.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "db551ad38aac61d5e0343e0eeeb0163be3115c4e23b6a025959570ee0c03c67d"
++dependencies = [
++ "cfg-expr",
++ "heck",
++ "pkg-config",
++ "toml 1.2.3+spec-1.1.0",
++ "version-compare",
++]
++
+ [[package]]
+ name = "taffy"
+ version = "0.16.1"
+@@ -9409,6 +10039,17 @@ dependencies = [
+  "smallvec",
+ ]
+ 
++[[package]]
++name = "tao-macros"
++version = "0.1.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5f7eeb6d99155545da6150a1795945f16ac9c178deb2a5f2e74d776107bd5849"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
+ [[package]]
+ name = "tar"
+ version = "0.4.46"
+@@ -9425,6 +10066,12 @@ version = "0.1.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "c1bbb9f3c5c463a01705937a24fdabc5047929ac764b2d5b9cf681c1f5041ed5"
+ 
++[[package]]
++name = "target-lexicon"
++version = "0.13.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
++
+ [[package]]
+ name = "tauri-winrt-notification"
+ version = "0.8.1"
+@@ -9460,6 +10107,15 @@ dependencies = [
+  "utf-8",
+ ]
+ 
++[[package]]
++name = "tendril"
++version = "0.5.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5fed54709c5b3a53d09bb1c113ea4f5ceafd1e772ddcb0030a82e1d56c087b08"
++dependencies = [
++ "new_debug_unreachable",
++]
++
+ [[package]]
+ name = "termcolor"
+ version = "1.4.1"
+@@ -10234,6 +10890,12 @@ dependencies = [
+  "zip",
+ ]
+ 
++[[package]]
++name = "version-compare"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0d4a1f349e2ec5ca1ec3dcaa1baae4dac542a45b9d7ea1778f88ab1ed96e48c9"
++
+ [[package]]
+ name = "version_check"
+ version = "0.9.5"
+@@ -10529,6 +11191,62 @@ dependencies = [
+  "wasm-bindgen",
+ ]
+ 
++[[package]]
++name = "web_atoms"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7572660c8890448ba236b7376f27e389c6a7e1c70195622faced601f855c0ada"
++dependencies = [
++ "phf 0.14.0",
++ "phf_codegen 0.14.0",
++ "string_cache 0.11.0",
++ "string_cache_codegen 0.11.2",
++]
++
++[[package]]
++name = "webkit2gtk"
++version = "3.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "96c626604de3cf25b809e97bdb771509428fbfa6f0b9ed45ef2e8eacedeee3c8"
++dependencies = [
++ "bitflags 2.13.2",
++ "cairo-rs",
++ "gdk",
++ "gdk-sys",
++ "gio",
++ "gio-sys",
++ "glib",
++ "glib-sys",
++ "gobject-sys",
++ "gtk",
++ "gtk-sys",
++ "javascriptcore-rs",
++ "libc",
++ "once_cell",
++ "soup3",
++ "webkit2gtk-sys",
++]
++
++[[package]]
++name = "webkit2gtk-sys"
++version = "3.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "99707dd86d56ab2cc7a35b083220067d28f293194f349df3afc92427f230a95b"
++dependencies = [
++ "bitflags 2.13.2",
++ "cairo-sys-rs",
++ "gdk-sys",
++ "gio-sys",
++ "glib-sys",
++ "gobject-sys",
++ "gtk-sys",
++ "javascriptcore-rs-sys",
++ "libc",
++ "pkg-config",
++ "soup3-sys",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "webp-lossy"
+ version = "0.2.0"
+@@ -10556,6 +11274,40 @@ dependencies = [
+  "rustls-pki-types",
+ ]
+ 
++[[package]]
++name = "webview2-com"
++version = "0.39.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3f89fca7a704cee10dcb3654c1dbb8941d1783132f1917358af75bec37a7d7e6"
++dependencies = [
++ "webview2-com-macros",
++ "webview2-com-sys",
++ "windows",
++ "windows-core",
++]
++
++[[package]]
++name = "webview2-com-macros"
++version = "0.8.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "67a921c1b6914c367b2b823cd4cde6f96beec77d30a939c8199bb377cf9b9b54"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "webview2-com-sys"
++version = "0.39.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b3a07132775117d6065853d9d1178157b8c90e228de47129d6bce2c7edebedfb"
++dependencies = [
++ "thiserror 2.0.21",
++ "windows",
++ "windows-core",
++]
++
+ [[package]]
+ name = "weezl"
+ version = "0.1.12"
+@@ -10926,6 +11678,15 @@ dependencies = [
+  "windows-link 0.2.1",
+ ]
+ 
++[[package]]
++name = "windows-sys"
++version = "0.45.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "75283be5efb2831d37ea142365f009c02ec203cd29a3ebecbc093d52315b66d0"
++dependencies = [
++ "windows-targets 0.42.2",
++]
++
+ [[package]]
+ name = "windows-sys"
+ version = "0.48.0"
+@@ -10971,6 +11732,21 @@ dependencies = [
+  "windows-link 0.101.0",
+ ]
+ 
++[[package]]
++name = "windows-targets"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8e5180c00cd44c9b1c88adb3693291f1cd93605ded80c250a75d472756b4d071"
++dependencies = [
++ "windows_aarch64_gnullvm 0.42.2",
++ "windows_aarch64_msvc 0.42.2",
++ "windows_i686_gnu 0.42.2",
++ "windows_i686_msvc 0.42.2",
++ "windows_x86_64_gnu 0.42.2",
++ "windows_x86_64_gnullvm 0.42.2",
++ "windows_x86_64_msvc 0.42.2",
++]
++
+ [[package]]
+ name = "windows-targets"
+ version = "0.48.5"
+@@ -11020,6 +11796,12 @@ dependencies = [
+  "windows-link 0.2.1",
+ ]
+ 
++[[package]]
++name = "windows_aarch64_gnullvm"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "597a5118570b68bc08d8d59125332c54f1ba9d9adeedeef5b99b02ba2b0698f8"
++
+ [[package]]
+ name = "windows_aarch64_gnullvm"
+ version = "0.48.5"
+@@ -11032,6 +11814,12 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3"
+ 
++[[package]]
++name = "windows_aarch64_msvc"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e08e8864a60f06ef0d0ff4ba04124db8b0fb3be5776a5cd47641e942e58c4d43"
++
+ [[package]]
+ name = "windows_aarch64_msvc"
+ version = "0.48.5"
+@@ -11044,6 +11832,12 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469"
+ 
++[[package]]
++name = "windows_i686_gnu"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c61d927d8da41da96a81f029489353e68739737d3beca43145c8afec9a31a84f"
++
+ [[package]]
+ name = "windows_i686_gnu"
+ version = "0.48.5"
+@@ -11062,6 +11856,12 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66"
+ 
++[[package]]
++name = "windows_i686_msvc"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "44d840b6ec649f480a41c8d80f9c65108b92d89345dd94027bfe06ac444d1060"
++
+ [[package]]
+ name = "windows_i686_msvc"
+ version = "0.48.5"
+@@ -11074,6 +11874,12 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66"
+ 
++[[package]]
++name = "windows_x86_64_gnu"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8de912b8b8feb55c064867cf047dda097f92d51efad5b491dfb98f6bbb70cb36"
++
+ [[package]]
+ name = "windows_x86_64_gnu"
+ version = "0.48.5"
+@@ -11086,6 +11892,12 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78"
+ 
++[[package]]
++name = "windows_x86_64_gnullvm"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "26d41b46a36d453748aedef1486d5c7a85db22e56aff34643984ea85514e94a3"
++
+ [[package]]
+ name = "windows_x86_64_gnullvm"
+ version = "0.48.5"
+@@ -11098,6 +11910,12 @@ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d"
+ 
++[[package]]
++name = "windows_x86_64_msvc"
++version = "0.42.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9aec5da331524158c6d1a4ac0ab1541149c0b9505fde06423b02f5ef0106b9f0"
++
+ [[package]]
+ name = "windows_x86_64_msvc"
+ version = "0.48.5"
+@@ -11171,6 +11989,70 @@ version = "0.6.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+ 
++[[package]]
++name = "wry"
++version = "0.58.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a9fadb3ce0a4ec6f7acddf364af8bbf14f5a1e532e5d5eed3b8141cdd3b3a774"
++dependencies = [
++ "base64 0.23.1",
++ "block2 0.6.2",
++ "cookie",
++ "crossbeam-channel",
++ "dirs 7.0.0",
++ "dom_query",
++ "dpi",
++ "dunce",
++ "gdkx11",
++ "gtk",
++ "http",
++ "javascriptcore-rs",
++ "jni 0.21.1",
++ "libc",
++ "ndk",
++ "objc2 0.6.5",
++ "objc2-app-kit 0.3.2",
++ "objc2-core-foundation",
++ "objc2-foundation 0.3.2",
++ "objc2-ui-kit",
++ "objc2-web-kit",
++ "percent-encoding",
++ "raw-window-handle",
++ "sha2 0.11.3",
++ "soup3",
++ "tao-macros",
++ "thiserror 2.0.21",
++ "url",
++ "webkit2gtk",
++ "webkit2gtk-sys",
++ "webview2-com",
++ "windows",
++ "windows-core",
++ "windows-version",
++ "x11-dl",
++]
++
++[[package]]
++name = "x11"
++version = "2.21.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "502da5464ccd04011667b11c435cb992822c2c0dbde1770c988480d312a0db2e"
++dependencies = [
++ "libc",
++ "pkg-config",
++]
++
++[[package]]
++name = "x11-dl"
++version = "2.21.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "38735924fedd5314a6e548792904ed8c6de6636285cb9fec04d5b1db85c1516f"
++dependencies = [
++ "libc",
++ "once_cell",
++ "pkg-config",
++]
++
+ [[package]]
+ name = "x11rb"
+ version = "0.13.2"
+@@ -11286,7 +12168,7 @@ checksum = "9bbb26405d8e919bc1547a5aa9abc95cbfa438f04844f5fdd9dc7596b748bf69"
+ dependencies = [
+  "log",
+  "mac",
+- "markup5ever",
++ "markup5ever 0.12.1",
+ ]
+ 
+ [[package]]
+diff --git a/crates/rf-app/Cargo.toml b/crates/rf-app/Cargo.toml
+index f00691d..9aaabe5 100644
+--- a/crates/rf-app/Cargo.toml
++++ b/crates/rf-app/Cargo.toml
+@@ -64,9 +64,22 @@ velopack = "=1.2.161"
+ gpui_platform_windows = "=0.3.0"
+ windows-registry = "0.6"
+ windows.workspace = true
++# an add-on's page in its tab (addon_page.rs): WebView2, as a child of the window
++wry = { version = "0.58", default-features = false, features = ["os-webview"] }
+ 
+ [target.'cfg(target_os = "linux")'.dependencies]
+ rf-linux.workspace = true
++# an add-on's page in its tab (addon_page.rs): WebKitGTK as a child of the X11 window; gtk to start GTK and run its events, as
++# GPUI has its own loop (the same gtk wry uses)
++wry = { version = "0.58", default-features = false, features = ["os-webview", "x11"] }
++gtk = "0.19"
++# an add-on's program is ended with what it started (its process group)
++libc.workspace = true
++# the add-on lists and downloads are checked against the system's certificates, as on Windows, where Velopack turns this feature
++# on for the one ureq in the tree; without it here the first request stopped the whole app
++ureq = { version = "~3.5", features = ["platform-verifier"] }
++# an add-on's zip keeps its Unix permissions and links (addons.rs): a runtime it ships has programs of its own to run
++zip.workspace = true
+ 
+ [dev-dependencies]
+ png = "0.18"
+diff --git a/crates/rf-app/src/addon_page.rs b/crates/rf-app/src/addon_page.rs
+new file mode 100644
+index 0000000..c6c3180
+--- /dev/null
++++ b/crates/rf-app/src/addon_page.rs
+@@ -0,0 +1,670 @@
++//! A side-loaded add-on's page in a tab (`Location::Addon`, `rustyfiles:addon/<id>`). The add-on stays a separate program: it is
++//! started with `--serve --theme <theme> --lang <code>` in the folder its tab was opened from, serves its page on this machine
++//! only and prints the page's address (`http://127.0.0.1:<port>/…`) on a line of its output; the tab shows that address in a web
++//! view and nothing else. It is stopped (its input closed, then ended) when its tab or its window closes, or rustyfiles quits.
++//!
++//! THE WEB VIEW is a native view over the window (WebView2 on Windows, WebKitGTK on Linux, through wry), as the preview handler
++//! is: it is placed over the page's bounds each frame and hidden whenever the page is not the one on screen ([`AddonPage::set_covered`],
++//! from the workspace). On Linux wry's child view needs X11; under Wayland the page offers the browser instead.
++
++use std::io::Read;
++use std::path::PathBuf;
++
++use gpui_kit::assets::IconName as L;
++use gpui_kit::component::{Icon, h_flex, v_flex};
++use gpui_kit::*;
++
++use crate::t;
++use crate::theme::Palette;
++
++/// How long a program may take to print its page's address.
++const START_LIMIT: std::time::Duration = std::time::Duration::from_secs(120);
++/// How much of its output is looked through for the address.
++const ADDRESS_WITHIN: usize = 64 * 1024;
++
++enum Stage {
++    Starting,
++    Failed(String),
++    /// The address the program printed: the only place the page may go.
++    Shown(String),
++}
++
++pub struct AddonPage {
++    id: String,
++    /// Where the tab was opened from: the program's working folder.
++    folder: Option<PathBuf>,
++    stage: Stage,
++    /// The program running for this page, shared with the thread that starts it.
++    run: std::sync::Arc<parking_lot::Mutex<Handoff>>,
++    /// The add-on's `tab.css`, put into its page.
++    css: Option<String>,
++    web: Option<wry::WebView>,
++    /// The window the web view is a child of (a tab can go to another window).
++    host: Option<AnyWindowHandle>,
++    /// Where the web view was put last (physical pixels) and whether it is shown: set only when they change.
++    placed: Option<[i32; 4]>,
++    visible: bool,
++    /// Another tab is in front, or a dialog of ours is open: the web view would cover it.
++    covered: bool,
++    /// The window cannot hold a web view (Linux under Wayland): the page offers the browser instead.
++    no_web_view: bool,
++    _task: Option<Task<()>>,
++    _timeout: Option<Task<()>>,
++}
++
++impl AddonPage {
++    pub fn new(id: String, folder: Option<PathBuf>, cx: &mut Context<Self>) -> Self {
++        #[cfg(target_os = "linux")]
++        gtk_pump::page_made(cx);
++        let mut page = AddonPage {
++            id,
++            folder,
++            stage: Stage::Starting,
++            run: Default::default(),
++            css: None,
++            web: None,
++            host: None,
++            placed: None,
++            visible: false,
++            covered: false,
++            no_web_view: false,
++            _task: None,
++            _timeout: None,
++        };
++        page.start(cx);
++        page
++    }
++
++    fn name(&self) -> String {
++        crate::addons::name(&self.id)
++    }
++
++    /// Starts the program (off the interface thread) and waits for its address.
++    fn start(&mut self, cx: &mut Context<Self>) {
++        self.stop();
++        self.stage = Stage::Starting;
++        let run = std::sync::Arc::new(parking_lot::Mutex::new(Handoff::default()));
++        self.run = run.clone();
++        let id = self.id.clone();
++        let folder = self.folder.clone().filter(|f| f.is_absolute()).or_else(dirs::home_dir);
++        let (theme, lang) = {
++            let s = cx.global::<crate::settings::Settings>();
++            (crate::addons_page::theme_name(s.theme), s.language.code())
++        };
++        let (tx, mut rx) = futures::channel::mpsc::unbounded::<Said>();
++        let _ = std::thread::Builder::new().name("addon-start".into()).spawn(move || match launch(&id, folder, theme, lang, tx.clone()) {
++            Ok(key) => {
++                // (a page that went meanwhile does not keep it: the program goes too)
++                let mut h = run.lock();
++                if h.gone {
++                    drop(h);
++                    end(key);
++                    return;
++                }
++                h.key = Some(key);
++                crate::addons::set_live(&id, true);
++            }
++            Err(e) => {
++                let _ = tx.unbounded_send(Said::Failed(e));
++            }
++        });
++        let name = self.name();
++        self._task = Some(cx.spawn(async move |this, cx| {
++            use futures::StreamExt;
++            while let Some(said) = rx.next().await {
++                let gone = this.update(cx, |pg, cx| {
++                    match said {
++                        Said::Failed(why) => pg.fail(why, cx),
++                        Said::Address(url, css) => {
++                            pg.css = css;
++                            pg.stage = Stage::Shown(url);
++                        }
++                        Said::Ended => pg.fail(t!("{name} stopped.").replace("{name}", &name), cx),
++                    }
++                    cx.notify();
++                });
++                if gone.is_err() {
++                    break;
++                }
++            }
++        }));
++        let name = self.name();
++        self._timeout = Some(cx.spawn(async move |this, cx| {
++            cx.background_executor().timer(START_LIMIT).await;
++            let _ = this.update(cx, |pg, cx| {
++                if matches!(pg.stage, Stage::Starting) {
++                    pg.fail(t!("{name} did not start.").replace("{name}", &name), cx);
++                }
++            });
++        }));
++        cx.notify();
++    }
++
++    /// Ends the program and takes its page down.
++    fn stop(&mut self) {
++        let key = {
++            let mut h = self.run.lock();
++            h.gone = true;
++            h.key.take()
++        };
++        if let Some(key) = key {
++            crate::addons::set_live(&self.id, false);
++            end(key);
++        }
++        self.drop_web();
++    }
++
++    /// Takes the web view down.
++    fn drop_web(&mut self) {
++        if let Some(w) = self.web.take() {
++            // (Linux: its window may be gone with ours already, and GTK ends the process on that X error)
++            #[cfg(target_os = "linux")]
++            gtk_pump::quietly(move || drop(w));
++            #[cfg(not(target_os = "linux"))]
++            drop(w);
++        }
++        self.host = None;
++        self.placed = None;
++        self.visible = false;
++    }
++
++    /// Ends the program for good: its window closes.
++    pub fn close(&mut self) {
++        self.stop();
++        self._task = None;
++        self._timeout = None;
++        self.stage = Stage::Failed(String::new());
++    }
++
++    fn fail(&mut self, why: String, cx: &mut Context<Self>) {
++        self.stop();
++        self.stage = Stage::Failed(why);
++        cx.notify();
++    }
++
++    /// Whether the page is out of sight (another tab in front, a dialog open over it): its web view hides then. The workspace says
++    /// it at each of its frames.
++    pub fn set_covered(&mut self, covered: bool) {
++        self.covered = covered;
++        if covered && self.visible {
++            if let Some(w) = &self.web {
++                let _ = w.set_visible(false);
++            }
++            self.visible = false;
++        }
++    }
++
++    /// Puts the web view over `bounds` (window coordinates), making it the first time.
++    fn place(&mut self, bounds: Bounds<Pixels>, window: &Window, cx: &mut Context<Self>) {
++        let Stage::Shown(url) = &self.stage else { return };
++        let url = url.clone();
++        if self.covered {
++            return;
++        }
++        let scale = window.scale_factor();
++        let r = [
++            (f32::from(bounds.origin.x) * scale).round() as i32,
++            (f32::from(bounds.origin.y) * scale).round() as i32,
++            (f32::from(bounds.size.width) * scale).round().max(1.) as i32,
++            (f32::from(bounds.size.height) * scale).round().max(1.) as i32,
++        ];
++        let rect = wry::Rect {
++            position: wry::dpi::PhysicalPosition::new(r[0], r[1]).into(),
++            size: wry::dpi::PhysicalSize::new(r[2] as u32, r[3] as u32).into(),
++        };
++        // (the tab went to another window: the web view is made again there)
++        if self.web.is_some() && self.host != Some(window.window_handle()) {
++            self.drop_web();
++        }
++        if self.web.is_none() {
++            let theme = crate::addons_page::theme_name(cx.global::<crate::settings::Settings>().theme);
++            match build(&url, self.css.as_deref(), theme, rect, window) {
++                Ok(Some(w)) => {
++                    self.web = Some(w);
++                    self.host = Some(window.window_handle());
++                    self.placed = Some(r);
++                    self.visible = true;
++                }
++                Ok(None) => {
++                    self.no_web_view = true;
++                    cx.notify();
++                }
++                Err(e) => {
++                    let why = t!("The page could not be shown: {why}").replace("{why}", &e);
++                    self.fail(why, cx);
++                }
++            }
++            return;
++        }
++        let Some(w) = &self.web else { return };
++        if self.placed != Some(r) {
++            let _ = w.set_bounds(rect);
++            self.placed = Some(r);
++        }
++        if !self.visible {
++            let _ = w.set_visible(true);
++            self.visible = true;
++        }
++    }
++}
++
++impl Drop for AddonPage {
++    fn drop(&mut self) {
++        self.stop();
++        #[cfg(target_os = "linux")]
++        gtk_pump::page_gone();
++    }
++}
++
++impl Render for AddonPage {
++    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
++        let p = Palette::for_window(window);
++        if let Stage::Shown(_) = &self.stage
++            && !self.no_web_view
++        {
++            let me = cx.entity().downgrade();
++            return div()
++                .size_full()
++                .child(
++                    canvas(
++                        move |bounds, window, cx| {
++                            let _ = me.update(cx, |pg, cx| pg.place(bounds, window, cx));
++                        },
++                        |_, _, _, _| {},
++                    )
++                    .size_full(),
++                )
++                .into_any_element();
++        }
++        let name = self.name();
++        let (icon, text, buttons): (L, String, Vec<AnyElement>) = match &self.stage {
++            Stage::Starting => (L::LoaderCircle, t!("Starting {name}…").replace("{name}", &name), Vec::new()),
++            Stage::Failed(why) => {
++                let again = crate::settings_view::button("addon-again", &p, t!("Yeniden dene"), {
++                    let me = cx.entity().downgrade();
++                    move |_, cx| {
++                        let _ = me.update(cx, |pg, cx| pg.start(cx));
++                    }
++                });
++                (L::CircleAlert, why.clone(), vec![again])
++            }
++            Stage::Shown(url) => {
++                let url = url.clone();
++                let open = crate::settings_view::button("addon-browser", &p, t!("Tarayıcıda aç"), move |_, _| open_outside(&url));
++                (L::Globe, t!("Add-on pages need an X11 session here.").to_string(), vec![open])
++            }
++        };
++        let icon = Icon::new(icon).size(px(28.)).text_color(p.text_secondary);
++        // (busy as the list's arriving items show it: a slow pulse)
++        let mark = if matches!(self.stage, Stage::Starting) {
++            icon.with_animation("addon-starting", Animation::new(std::time::Duration::from_millis(1200)).repeat(), |icon, t| {
++                icon.opacity(0.35 + 0.65 * (1. - (2. * t - 1.).abs()))
++            })
++            .into_any_element()
++        } else {
++            icon.into_any_element()
++        };
++        v_flex()
++            .size_full()
++            .items_center()
++            .justify_center()
++            .gap_3()
++            .child(mark)
++            .child(div().max_w(px(520.)).text_sm().text_color(p.text_secondary).child(text))
++            .child(h_flex().gap_2().children(buttons))
++            .into_any_element()
++    }
++}
++
++/// What the program's start and its output said.
++enum Said {
++    Failed(String),
++    /// The page's address, and the add-on's `tab.css`.
++    Address(String, Option<String>),
++    Ended,
++}
++
++/// The program of one start of a page: its key in [`RUNNING`] once it runs, and whether the page let it go meanwhile (it is
++/// ended then, whichever side comes second).
++#[derive(Default)]
++struct Handoff {
++    key: Option<u64>,
++    gone: bool,
++}
++
++/// A program running for a page, with its input kept open: closing it is the first sign to end.
++struct Running {
++    child: std::process::Child,
++    stdin: Option<std::process::ChildStdin>,
++    /// Its page let it go: it is being ended ([`end`]), and its end is no news for the page.
++    stopping: bool,
++}
++
++/// The programs running for pages, by key: they are ended with their page, and all of them when rustyfiles quits ([`stop_all`]).
++static RUNNING: parking_lot::Mutex<std::collections::BTreeMap<u64, Running>> = parking_lot::Mutex::new(std::collections::BTreeMap::new());
++static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
++
++/// Starts `id`'s program in `folder` and reads its output on a thread of its own. Gives the program's key. Blocking (the disk, a
++/// process).
++fn launch(id: &str, folder: Option<PathBuf>, theme: &str, lang: &str, tx: futures::channel::mpsc::UnboundedSender<Said>) -> Result<u64, String> {
++    let name = crate::addons::name(id);
++    let program = crate::addons::program(id).ok_or_else(|| t!("{name} is not installed.").replace("{name}", &name))?;
++    let mut cmd = std::process::Command::new(&program);
++    cmd.args(["--serve", "--theme", theme, "--lang", lang])
++        .stdin(std::process::Stdio::piped())
++        .stdout(std::process::Stdio::piped())
++        .stderr(std::process::Stdio::null());
++    if let Some(f) = folder.filter(|f| f.is_dir()) {
++        cmd.current_dir(f);
++    }
++    #[cfg(windows)]
++    {
++        use std::os::windows::process::CommandExt;
++        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
++        cmd.creation_flags(CREATE_NO_WINDOW);
++    }
++    // (a group of its own: what it starts in turn is ended with it)
++    #[cfg(unix)]
++    {
++        use std::os::unix::process::CommandExt;
++        cmd.process_group(0);
++    }
++    let mut child = cmd.spawn().map_err(|e| format!("{}: {e}", program.display()))?;
++    let stdin = child.stdin.take();
++    let stdout = child.stdout.take().ok_or("no output")?;
++    let key = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++    RUNNING.lock().insert(key, Running { child, stdin, stopping: false });
++    let css = program.parent().and_then(|d| std::fs::read_to_string(d.join("tab.css")).ok());
++    let _ = std::thread::Builder::new().name("addon-output".into()).spawn(move || read_output(key, stdout, tx, css));
++    Ok(key)
++}
++
++/// Reads the program's output to its end (a talkative program never stalls on a full pipe), tells the address once it is in the
++/// first [`ADDRESS_WITHIN`] bytes, then waits for the program to end.
++fn read_output(key: u64, mut out: std::process::ChildStdout, tx: futures::channel::mpsc::UnboundedSender<Said>, mut css: Option<String>) {
++    let mut seen = Vec::new();
++    let mut found = false;
++    let mut buf = [0u8; 8192];
++    while let Ok(n) = out.read(&mut buf) {
++        if n == 0 {
++            break;
++        }
++        if !found && seen.len() < ADDRESS_WITHIN {
++            seen.extend_from_slice(&buf[..n.min(ADDRESS_WITHIN - seen.len())]);
++            if let Some(a) = address_in(&String::from_utf8_lossy(&seen)) {
++                found = true;
++                let _ = tx.unbounded_send(Said::Address(a.to_string(), css.take()));
++            }
++        }
++    }
++    // (its output closed: it ended, or is about to)
++    loop {
++        let ended = match RUNNING.lock().get_mut(&key) {
++            None => return,
++            Some(r) if r.stopping => return,
++            Some(r) => !matches!(r.child.try_wait(), Ok(None)),
++        };
++        if ended {
++            let _ = tx.unbounded_send(Said::Ended);
++            return;
++        }
++        std::thread::sleep(std::time::Duration::from_millis(200));
++    }
++}
++
++/// The page's address in the program's output: the first `http://127.0.0.1:<port>…` with a space or a line end after it (one
++/// still being written is not taken yet).
++fn address_in(text: &str) -> Option<&str> {
++    const HEAD: &str = "http://127.0.0.1:";
++    let mut from = 0;
++    while let Some(at) = text[from..].find(HEAD).map(|i| from + i) {
++        let rest = &text[at + HEAD.len()..];
++        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
++        if digits > 0 {
++            let len = rest.find(char::is_whitespace)?;
++            return Some(&text[at..at + HEAD.len() + len]);
++        }
++        from = at + HEAD.len();
++    }
++    None
++}
++
++/// Ends the program of `key`: its input is closed, it has a moment to end by itself, then it is ended. Off the interface thread.
++/// It stays in [`RUNNING`] meanwhile, so a quit in that moment ends it too ([`stop_all`]).
++fn end(key: u64) {
++    match RUNNING.lock().get_mut(&key) {
++        Some(r) => {
++            r.stopping = true;
++            drop(r.stdin.take());
++        }
++        None => return,
++    }
++    let _ = std::thread::Builder::new().name("addon-stop".into()).spawn(move || {
++        let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
++        loop {
++            {
++                let mut running = RUNNING.lock();
++                // (gone: `stop_all` took it)
++                let Some(r) = running.get_mut(&key) else { return };
++                if !matches!(r.child.try_wait(), Ok(None)) || std::time::Instant::now() >= until {
++                    if let Some(mut r) = running.remove(&key) {
++                        drop(running);
++                        kill(&mut r.child);
++                    }
++                    return;
++                }
++            }
++            std::thread::sleep(std::time::Duration::from_millis(50));
++        }
++    });
++}
++
++/// Ends the program and what it started (its process group, on Unix).
++fn kill(child: &mut std::process::Child) {
++    #[cfg(unix)]
++    // SAFETY: a plain signal to the group the program leads (`process_group(0)` in `launch`)
++    unsafe {
++        libc::kill(-(child.id() as i32), libc::SIGKILL);
++    }
++    let _ = child.kill();
++    let _ = child.wait();
++}
++
++/// Ends every add-on's program: rustyfiles is quitting. Their input is closed at once, and what still runs a moment later is
++/// ended (half a second at most: the process is leaving).
++pub fn stop_all() {
++    let mut all: Vec<Running> = std::mem::take(&mut *RUNNING.lock()).into_values().collect();
++    for r in &mut all {
++        drop(r.stdin.take());
++    }
++    let until = std::time::Instant::now() + std::time::Duration::from_millis(500);
++    while std::time::Instant::now() < until && all.iter_mut().any(|r| matches!(r.child.try_wait(), Ok(None))) {
++        std::thread::sleep(std::time::Duration::from_millis(25));
++    }
++    for r in &mut all {
++        kill(&mut r.child);
++    }
++}
++
++/// Whether `url` is on the add-on's own page (`home`, the address it printed): plain http, the same host and port.
++fn same_page(url: &str, home: &str) -> bool {
++    let origin = |u: &str| -> Option<String> {
++        let rest = u.strip_prefix("http://")?;
++        let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
++        Some(rest[..end].to_ascii_lowercase())
++    };
++    origin(home).is_some_and(|h| origin(url).as_deref() == Some(h.as_str()))
++}
++
++/// A link to elsewhere opens in the system's browser (or mail program); anything else is not opened at all.
++fn open_outside(url: &str) {
++    let lower = url.to_ascii_lowercase();
++    if ["http://", "https://", "mailto:"].iter().any(|s| lower.starts_with(s)) {
++        let url = url.to_string();
++        std::thread::spawn(move || {
++            let _ = rf_win::shell::open(std::path::Path::new(&url));
++        });
++    }
++}
++
++/// The web view for `url` over `rect` in `window`: the page and nothing else, keeping nothing on disk. `Ok(None)` when the window
++/// cannot hold one (Wayland).
++fn build(url: &str, css: Option<&str>, theme: &str, rect: wry::Rect, window: &Window) -> Result<Option<wry::WebView>, String> {
++    let home = url.to_string();
++    let mut b = wry::WebViewBuilder::new()
++        .with_url(url)
++        .with_bounds(rect)
++        // (the address, its port, is new every time: nothing kept for it would be found again)
++        .with_incognito(true)
++        .with_navigation_handler(move |to: String| {
++            let lower = to.to_ascii_lowercase();
++            if same_page(&to, &home) || lower.starts_with("about:") || lower.starts_with("blob:") {
++                return true;
++            }
++            open_outside(&to);
++            false
++        })
++        .with_new_window_req_handler(|to: String, _| {
++            open_outside(&to);
++            wry::NewWindowResponse::Deny
++        });
++    // an add-on may bring a tab.css beside its program: the theme goes to <html data-host-theme> and the sheet into its page, so
++    // the page can take rustyfiles' colours. A constructed sheet: a page's Content-Security-Policy does not stop it.
++    if let Some(css) = css {
++        let sheet = serde_json::to_string(css).unwrap_or_default();
++        let theme = serde_json::to_string(theme).unwrap_or_default();
++        b = b.with_initialization_script(format!(
++            "(() => {{ const sheet = new CSSStyleSheet(); sheet.replaceSync({sheet}); const apply = () => {{ document.documentElement.dataset.hostTheme = {theme}; document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; }}; if (document.documentElement) apply(); else new MutationObserver((_, o) => {{ if (document.documentElement) {{ o.disconnect(); apply(); }} }}).observe(document, {{ childList: true }}); }})();"
++        ));
++    }
++    #[cfg(target_os = "linux")]
++    {
++        let Some(parent) = gtk_pump::x11_parent(window) else { return Ok(None) };
++        if !gtk_pump::ready() {
++            return Err("GTK could not be started".into());
++        }
++        b.build_as_child(&parent).map(Some).map_err(|e| e.to_string())
++    }
++    #[cfg(not(target_os = "linux"))]
++    {
++        b.build_as_child(window).map(Some).map_err(|e| e.to_string())
++    }
++}
++
++/// Linux: wry's web view is WebKitGTK, which needs GTK started and its events run. GPUI runs a loop of its own, so a task of its
++/// foreground runs GTK's pending events every 10 ms while an add-on page exists.
++#[cfg(target_os = "linux")]
++mod gtk_pump {
++    use std::cell::Cell;
++
++    use gpui_kit::*;
++    use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, XlibWindowHandle};
++
++    thread_local! {
++        static PAGES: Cell<usize> = const { Cell::new(0) };
++        static PUMPING: Cell<bool> = const { Cell::new(false) };
++        /// `None`: not tried yet.
++        static STARTED: Cell<Option<bool>> = const { Cell::new(None) };
++    }
++
++    /// Starts GTK once (on X11 only: the web view is a child of an X11 window). Whether it runs.
++    pub fn ready() -> bool {
++        STARTED.with(|s| {
++            if s.get().is_none() {
++                gtk::gdk::set_allowed_backends("x11");
++                let ok = gtk::init().is_ok();
++                if !ok {
++                    log::warn!("add-on page: GTK did not start");
++                }
++                s.set(Some(ok));
++            }
++            s.get() == Some(true)
++        })
++    }
++
++    pub fn page_made(cx: &mut App) {
++        PAGES.with(|p| p.set(p.get() + 1));
++        if PUMPING.with(|p| p.replace(true)) {
++            return;
++        }
++        cx.spawn(async move |cx| {
++            loop {
++                cx.background_executor().timer(std::time::Duration::from_millis(10)).await;
++                if STARTED.with(Cell::get) == Some(true) {
++                    while gtk::events_pending() {
++                        gtk::main_iteration_do(false);
++                    }
++                }
++                // (one more round after the last page went: its web view's teardown is GTK's work too)
++                if PAGES.with(Cell::get) == 0 {
++                    PUMPING.with(|p| p.set(false));
++                    break;
++                }
++            }
++        })
++        .detach();
++    }
++
++    /// Runs `f` (a web view's teardown) with X errors ignored: GDK's own handler ends the process on one, and the window the
++    /// web view was a child of may be gone already.
++    pub fn quietly(f: impl FnOnce()) {
++        let trap = STARTED.with(Cell::get) == Some(true);
++        if trap {
++            gtk::gdk::error_trap_push();
++        }
++        f();
++        if trap {
++            gtk::gdk::error_trap_pop_ignored();
++        }
++    }
++
++    pub fn page_gone() {
++        PAGES.with(|p| p.set(p.get().saturating_sub(1)));
++    }
++
++    /// GPUI's X11 window as wry takes it: wry knows Xlib's handle, GPUI gives XCB's, and the window is the same.
++    pub struct X11Parent(std::ffi::c_ulong);
++
++    impl HasWindowHandle for X11Parent {
++        fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
++            // SAFETY: the window is GPUI's and outlives the web view, which its page drops first
++            Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Xlib(XlibWindowHandle::new(self.0))) })
++        }
++    }
++
++    /// The window's X11 handle; `None` under Wayland.
++    pub fn x11_parent(window: &Window) -> Option<X11Parent> {
++        match HasWindowHandle::window_handle(window).ok()?.as_raw() {
++            RawWindowHandle::Xcb(h) => Some(X11Parent(h.window.get() as std::ffi::c_ulong)),
++            RawWindowHandle::Xlib(h) => Some(X11Parent(h.window)),
++            _ => None,
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::{address_in, same_page};
++
++    #[test]
++    fn the_address_is_the_first_whole_one_in_the_output() {
++        assert_eq!(address_in("starting\nhttp://127.0.0.1:8123/?t=ab12 \n"), Some("http://127.0.0.1:8123/?t=ab12"));
++        assert_eq!(address_in("serving at http://127.0.0.1:9/\r\n"), Some("http://127.0.0.1:9/"));
++        // (one still being written is not taken yet: the rest of it may come)
++        assert_eq!(address_in("http://127.0.0.1:8123/pa"), None);
++        // no port, another host: not the page
++        assert_eq!(address_in("http://127.0.0.1:/x \nhttp://localhost:80/ \nhttp://127.0.0.1:5000/ok\n"), Some("http://127.0.0.1:5000/ok"));
++        assert_eq!(address_in("nothing here\n"), None);
++    }
++
++    #[test]
++    fn only_the_add_ons_own_page_is_shown_in_its_tab() {
++        let home = "http://127.0.0.1:8123/?t=1";
++        assert!(same_page("http://127.0.0.1:8123/other#x", home));
++        assert!(same_page("http://127.0.0.1:8123", home));
++        assert!(!same_page("http://127.0.0.1:8124/", home));
++        assert!(!same_page("https://127.0.0.1:8123/", home));
++        assert!(!same_page("http://127.0.0.1:8123@evil.example/", home));
++        assert!(!same_page("http://example.com/", home));
++    }
++}
+diff --git a/crates/rf-app/src/addons.rs b/crates/rf-app/src/addons.rs
+index c2907dc..a1993e0 100644
+--- a/crates/rf-app/src/addons.rs
++++ b/crates/rf-app/src/addons.rs
+@@ -11,6 +11,10 @@
+ //! version beside the old one and then switches `installed.json`, so a failed update leaves the old one working.
+ //!
+ //! `RUSTYFILES_ADDONS_MANIFEST` names another list (a URL, or a file path) for testing.
++//!
++//! SIDE-LOADED ADD-ONS. A folder `<add-ons>\<id>\` with an `addon.json` of its own (the list's fields: id, name, version, license,
++//! source, and `update`, the address of its own list) is an add-on too, without an entry in the list: its page opens in a tab
++//! (`rustyfiles:addon/<id>`, addon_page.rs), and it follows its own list by itself ([`follow_updates`]).
+ 
+ use std::io::Read;
+ use std::path::{Path, PathBuf};
+@@ -66,6 +70,10 @@ pub struct AddonInfo {
+     /// on disk for when there is no connection.
+     #[serde(default)]
+     pub screenshots: Vec<String>,
++    /// A side-loaded add-on's own list (`addons.json`'s form, at an `https` address, or a `file:` URL or a path): where its other
++    /// versions are published.
++    #[serde(default)]
++    pub update: Option<String>,
+ }
+ 
+ /// Who made an add-on or a theme, for the badge on its card.
+@@ -92,6 +100,11 @@ pub struct FileRef {
+     pub sha256: String,
+     #[serde(default)]
+     pub size: u64,
++    /// A second zip the version sits on: what rarely changes (a runtime, libraries), unpacked once to `<id>\base-<its SHA-256's
++    /// start>` and shared by every version that names it, so an update fetches only the rest. The version finds it as its own
++    /// `base` folder (a link).
++    #[serde(default)]
++    pub base: Option<Box<FileRef>>,
+ }
+ 
+ /// What `installed.json` says.
+@@ -102,9 +115,20 @@ pub struct Installed {
+     pub exe: String,
+ }
+ 
+-/// This machine's processor as the list names it.
++/// This machine's processor as the list names it: "x64" and "arm64" on Windows, "linux-x64" and "linux-arm64" on Linux (a Linux
++/// copy must not take the Windows zip).
+ pub fn arch() -> &'static str {
+-    if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" }
++    match (cfg!(target_os = "linux"), cfg!(target_arch = "aarch64")) {
++        (true, true) => "linux-arm64",
++        (true, false) => "linux-x64",
++        (false, true) => "arm64",
++        (false, false) => "x64",
++    }
++}
++
++/// The name of an add-on's program: `<id>.exe` on Windows, `<id>` elsewhere.
++fn program_name(id: &str) -> String {
++    if cfg!(windows) { format!("{id}.exe") } else { id.to_string() }
+ }
+ 
+ impl AddonInfo {
+@@ -325,15 +349,177 @@ fn move_addons(old: &Path, new: &Path) -> Vec<String> {
+ pub(crate) fn valid_version(v: &str) -> bool {
+     !v.is_empty()
+         && v.len() <= 64
+-        && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
++        && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_' || c == '+')
+         && v.split('.').all(|part| !part.is_empty())
+ }
+ 
++/// Whether a side-loaded add-on's own list may name `v`: it becomes a folder name beside `installed.json`, `addon.json`, the
++/// extension's folder and the shared `base-…` folders, so it starts with a letter or a digit and is none of those.
++fn listed_version_ok(v: &str) -> bool {
++    let lower = v.to_ascii_lowercase();
++    v.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
++        && valid_version(v)
++        && ![INSTALLED, ADDON_JSON, EXTENSION_DIR].contains(&lower.as_str())
++        && !lower.starts_with("base-")
++}
++
+ /// The version of `id` that is installed, if one is.
+ pub fn installed(id: &str) -> Option<Installed> {
+-    let d = dir_of(id)?;
++    installed_in(&dir_of(id)?)
++}
++
++/// What `installed.json` in the add-on's folder `d` names, when that version and its program are there.
++fn installed_in(d: &Path) -> Option<Installed> {
+     let i: Installed = serde_json::from_slice(&std::fs::read(d.join(INSTALLED)).ok()?).ok()?;
+-    (valid_version(&i.version) && !i.exe.contains(['/', '\\', ':']) && d.join(&i.version).join(&i.exe).is_file()).then_some(i)
++    // (the program may be further in than the version's top, but never outside it)
++    let inside = !i.exe.is_empty() && !i.exe.contains(':') && Path::new(&i.exe).components().all(|c| matches!(c, std::path::Component::Normal(_)));
++    (valid_version(&i.version) && inside && d.join(&i.version).join(&i.exe).is_file()).then_some(i)
++}
++
++/// A side-loaded add-on's description of itself, in its folder.
++const ADDON_JSON: &str = "addon.json";
++
++/// The side-loaded add-ons (see the top of this file), by name. Reads the add-ons' folder: off the interface thread.
++pub fn local() -> Vec<AddonInfo> {
++    root().map(|r| local_in(&r)).unwrap_or_default()
++}
++
++/// The side-loaded add-ons in `root`. One counts only under its own name: the id is the folder's name, so an addon.json cannot
++/// name a folder of its choosing (or another add-on's).
++fn local_in(root: &Path) -> Vec<AddonInfo> {
++    let Ok(rd) = std::fs::read_dir(root) else { return Vec::new() };
++    let mut found: Vec<AddonInfo> = rd
++        .flatten()
++        .filter_map(|e| {
++            let info: AddonInfo = serde_json::from_slice(&std::fs::read(e.path().join(ADDON_JSON)).ok()?).ok()?;
++            (e.file_name().to_str() == Some(info.id.as_str()) && dir_of_in(root, &info.id).is_some()).then_some(info)
++        })
++        .collect();
++    found.sort_by_key(|i| i.name.to_lowercase());
++    let mut names = NAMES.lock();
++    for i in &found {
++        names.insert(i.id.clone(), i.name.clone());
++    }
++    found
++}
++
++/// A plain id's folder in `root` (the check of [`dir_of`], without the old place).
++fn dir_of_in(root: &Path, id: &str) -> Option<PathBuf> {
++    (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).then(|| root.join(id))
++}
++
++/// The names [`local`] read last, by id: a tab's title takes its add-on's name from here, as the interface thread reads no disk.
++static NAMES: parking_lot::Mutex<std::collections::BTreeMap<String, String>> = parking_lot::Mutex::new(std::collections::BTreeMap::new());
++
++/// A side-loaded add-on's name for its tab (the id until [`local`] has read it).
++pub fn name(id: &str) -> String {
++    NAMES.lock().get(id).cloned().unwrap_or_else(|| id.to_string())
++}
++
++/// How many tabs run each add-on's program now (addon_page.rs keeps it): a version in use is not removed, and an update waits.
++static LIVE: parking_lot::Mutex<std::collections::BTreeMap<String, usize>> = parking_lot::Mutex::new(std::collections::BTreeMap::new());
++
++/// Counts a tab that starts (`true`) or stops running `id`'s program.
++pub fn set_live(id: &str, running: bool) {
++    let mut live = LIVE.lock();
++    let n = live.entry(id.to_string()).or_default();
++    *n = if running { *n + 1 } else { n.saturating_sub(1) };
++}
++
++pub fn is_live(id: &str) -> bool {
++    LIVE.lock().get(id).is_some_and(|n| *n > 0)
++}
++
++/// The entry of `id` in its own list: the list speaks for that add-on only, and a version that could not be a folder's name is
++/// not taken.
++fn own_entry(list: Manifest, id: &str) -> Option<AddonInfo> {
++    list.addons.into_iter().find(|a| a.id == id && listed_version_ok(&a.version))
++}
++
++/// What a side-loaded add-on's own list says of it: the version to use and its download. `None` when it has no list, or the list
++/// cannot be read (that changes nothing). Blocking: the network.
++pub fn own_update(addon: &AddonInfo) -> Option<AddonInfo> {
++    let from = addon.update.as_deref()?.trim();
++    // (an https address or a file here: plain http could be changed on the way, and the list names what is installed)
++    let bytes = if from.starts_with("https://") {
++        read_source(from).ok()?
++    } else if from.starts_with("http://") {
++        return None;
++    } else {
++        std::fs::read(file_url_path(from)).ok()?
++    };
++    own_entry(serde_json::from_slice(&bytes).ok()?, &addon.id)
++}
++
++/// The path of a `file:` URL (`file:///home/a/list.json`, `file:///C:/a/list.json`), or the text as it is.
++fn file_url_path(s: &str) -> &str {
++    let Some(rest) = s.strip_prefix("file://") else { return s };
++    // (Windows: the drive comes after the third slash)
++    if cfg!(windows) && rest.len() > 2 && rest.starts_with('/') && rest.as_bytes()[2] == b':' { &rest[1..] } else { rest }
++}
++
++/// The add-ons being installed right now, and the "id version"s that failed in this run (not fetched again until the list names
++/// another version).
++static INSTALLING: parking_lot::Mutex<std::collections::BTreeSet<String>> = parking_lot::Mutex::new(std::collections::BTreeSet::new());
++static FAILED: parking_lot::Mutex<std::collections::BTreeSet<String>> = parking_lot::Mutex::new(std::collections::BTreeSet::new());
++
++/// Marks `id` as being installed; `false` when it already is (a second install would unpack over the first).
++pub fn begin_install(id: &str) -> bool {
++    INSTALLING.lock().insert(id.to_string())
++}
++
++/// The end of [`begin_install`]; a failure is remembered for the version.
++pub fn end_install(id: &str, version: &str, ok: bool) {
++    INSTALLING.lock().remove(id);
++    if !ok {
++        FAILED.lock().insert(format!("{id} {version}"));
++    }
++}
++
++/// [`install`], for a version a side-loaded add-on's own list names: while its program runs in a tab, the version it runs stays.
++pub fn install_own(info: &AddonInfo, progress: &dyn Fn(u64, u64), cancelled: &dyn Fn() -> bool) -> Result<Installed, String> {
++    let dir = dir_of(&info.id).ok_or("no folder for add-ons")?;
++    install_in(&dir, info, &|| is_live(&info.id), progress, cancelled)
++}
++
++/// One look of [`follow_updates`]: the versions left by an update made while a tab ran the add-on go, and each side-loaded
++/// add-on whose own list names a version other than the one in use (or that has none yet: a folder holding only its addon.json
++/// installs itself) is installed, unless a tab runs it, it is being installed already, or that version failed in this run.
++/// Blocking: the network and the disk.
++pub fn follow_updates_once() {
++    let local = local();
++    for addon in &local {
++        if !is_live(&addon.id) && !INSTALLING.lock().contains(&addon.id)
++            && let Some(dir) = dir_of(&addon.id)
++        {
++            prune_in(&dir);
++        }
++    }
++    for found in local.iter().filter_map(own_update) {
++        let failed = FAILED.lock().contains(&format!("{} {}", found.id, found.version));
++        if found.file().is_none() || failed || is_live(&found.id) || installed(&found.id).is_some_and(|i| i.version == found.version) {
++            continue;
++        }
++        if !begin_install(&found.id) {
++            continue;
++        }
++        let r = install_own(&found, &|_, _| {}, &|| false);
++        if let Err(e) = &r {
++            log::warn!("add-on {}: {} was not installed: {e}", found.id, found.version);
++        }
++        end_install(&found.id, &found.version, r.is_ok());
++    }
++}
++
++/// Side-loaded add-ons follow their own lists by themselves: looked at when rustyfiles starts and every half hour, on a thread of
++/// their own. A new version starts with the add-on's next tab; one with a tab open waits for a later look.
++pub fn follow_updates() {
++    let _ = std::thread::Builder::new().name("addon-updates".into()).spawn(|| {
++        loop {
++            follow_updates_once();
++            std::thread::sleep(std::time::Duration::from_secs(30 * 60));
++        }
++    });
+ }
+ 
+ /// Whether any add-on at all is installed (a folder with its `installed.json` in the add-ons' folder, or in the one they were kept
+@@ -699,7 +885,7 @@ fn download_within(body_limit: std::time::Duration, url: &str, to: &Path, total:
+     let out = std::fs::File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
+     let mut sink = Sink { out, hash: Sha256::new(), done: 0, progress };
+     if !(url.starts_with("http://") || url.starts_with("https://")) {
+-        let mut reader = std::fs::File::open(url).map_err(|e| format!("{url}: {e}"))?;
++        let mut reader = std::fs::File::open(file_url_path(url)).map_err(|e| format!("{url}: {e}"))?;
+         let mut buf = vec![0u8; 256 * 1024];
+         loop {
+             if cancelled() {
+@@ -738,57 +924,80 @@ fn download_within(body_limit: std::time::Duration, url: &str, to: &Path, total:
+ /// Installs (or updates to) `info`'s version for this machine: download, SHA-256 check, unpack beside any older version, switch
+ /// `installed.json`, remove the older versions. Blocking.
+ pub fn install(info: &AddonInfo, progress: &dyn Fn(u64, u64), cancelled: &dyn Fn() -> bool) -> Result<Installed, String> {
++    let dir = dir_of(&info.id).ok_or("no folder for add-ons")?;
++    install_in(&dir, info, &|| false, progress, cancelled)
++}
++
++/// [`install`] into the add-on's folder `dir`. `in_use`: a tab runs the add-on right now, so the older versions stay until a
++/// later look ([`follow_updates`]).
++fn install_in(dir: &Path, info: &AddonInfo, in_use: &dyn Fn() -> bool, progress: &dyn Fn(u64, u64), cancelled: &dyn Fn() -> bool) -> Result<Installed, String> {
+     let file = info.file().ok_or_else(|| format!("no {} build of {}", arch(), info.name))?;
+     if !valid_version(&info.version) {
+         return Err(format!("the list names a version that is no plain version: {:?}", info.version));
+     }
+-    let dir = dir_of(&info.id).ok_or("no folder for add-ons")?;
+-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+-    let zip = dir.join(".download.zip");
+-    let total = file.size;
+-    let got = download(&file.url, &zip, total, &|n| progress(n, total), cancelled);
+-    let sha = match got {
+-        Ok(s) => s,
+-        Err(e) => {
+-            let _ = std::fs::remove_file(&zip);
+-            // (nothing of an add-on that never arrived stays behind: an empty folder looked like a half install, issue 1042.
+-            // `remove_dir` takes an empty folder only, so an installed version is safe)
+-            let _ = std::fs::remove_dir(&dir);
+-            return Err(e);
++    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
++    // the base first, unless an earlier version left the same one: its name is its hash, so the same name is the same files
++    let base = match &file.base {
++        Some(b) => {
++            let sha = b.sha256.trim().to_ascii_lowercase();
++            if sha.len() != 64 || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
++                return Err("the list names a base whose SHA-256 is not one".into());
++            }
++            let name = format!("base-{}", &sha[..16]);
++            if !dir.join(&name).is_dir() {
++                let staging = dir.join(format!(".{name}.tmp"));
++                if let Err(e) = unpack_checked(dir, b, &staging, progress, cancelled) {
++                    let _ = std::fs::remove_dir(dir);
++                    return Err(e);
++                }
++                std::fs::rename(&staging, dir.join(&name)).map_err(|e| e.to_string())?;
++            }
++            Some(name)
+         }
++        None => None,
+     };
+-    if !sha.eq_ignore_ascii_case(file.sha256.trim()) {
+-        let _ = std::fs::remove_file(&zip);
+-        return Err("the download is not the file the list names (its SHA-256 differs): it was not installed".into());
+-    }
+     let staging = dir.join(format!(".{}.tmp", info.version));
+-    let _ = std::fs::remove_dir_all(&staging);
+-    let unpacked = rf_archive::extract(&zip, &staging, &mut |_| {}, cancelled);
+-    let _ = std::fs::remove_file(&zip);
+-    if let Err(e) = unpacked {
+-        let _ = std::fs::remove_dir_all(&staging);
+-        return Err(e.to_string());
++    if let Err(e) = unpack_checked(dir, file, &staging, progress, cancelled) {
++        // (nothing of an add-on that never arrived stays behind: an empty folder looked like a half install, issue 1042.
++        // `remove_dir` takes an empty folder only, so an installed version is safe)
++        let _ = std::fs::remove_dir(dir);
++        return Err(e);
+     }
+-    let exe = format!("{}.exe", info.id);
+-    if !staging.join(&exe).is_file() {
++    let Some(exe) = find_program(&staging, &program_name(&info.id)) else {
+         let _ = std::fs::remove_dir_all(&staging);
+-        return Err(format!("{exe} is not in the zip"));
+-    }
++        return Err(format!("{} is not in the zip", program_name(&info.id)));
++    };
+     let target = dir.join(&info.version);
+     let _ = std::fs::remove_dir_all(&target);
+     std::fs::rename(&staging, &target).map_err(|e| e.to_string())?;
++    if let Some(name) = &base {
++        let link = target.join("base");
++        let _ = std::fs::remove_dir_all(&link);
++        let _ = std::fs::remove_file(&link);
++        link_base(&link, dir, name)?;
++    }
++    // (a zip does not keep Unix permissions here: the program is made runnable)
++    #[cfg(unix)]
++    {
++        use std::os::unix::fs::PermissionsExt;
++        let _ = std::fs::set_permissions(target.join(&exe), std::fs::Permissions::from_mode(0o755));
++    }
+     let now = Installed { version: info.version.clone(), exe };
+     std::fs::write(dir.join(INSTALLED), serde_json::to_vec_pretty(&now).unwrap_or_default()).map_err(|e| e.to_string())?;
+-    // the older versions (one still running keeps its files until it ends: what cannot be removed now is left)
+-    if let Ok(rd) = std::fs::read_dir(&dir) {
+-        for e in rd.flatten() {
+-            let n = e.file_name().to_string_lossy().into_owned();
+-            // (the browser extension's folder is no version: it stays where the browser knows it)
+-            if e.path().is_dir() && n != info.version && n != EXTENSION_DIR && !n.starts_with('.') {
+-                let _ = std::fs::remove_dir_all(e.path());
+-            }
++    // a side-loaded add-on's description of itself comes with each version
++    if let Ok(bytes) = std::fs::read(target.join(ADDON_JSON))
++        && serde_json::from_slice::<AddonInfo>(&bytes).is_ok_and(|a| a.id == info.id)
++    {
++        let tmp = dir.join(".addon.json.tmp");
++        if std::fs::write(&tmp, &bytes).is_ok() {
++            let _ = std::fs::rename(&tmp, dir.join(ADDON_JSON));
+         }
+     }
++    // the older versions go once the new one is in use, unless a tab runs one now (and one still running keeps its files until it
++    // ends: what cannot be removed now is left)
++    if !in_use() {
++        prune_in(dir);
++    }
+     // an extension put ready before goes with the program's version (in the same folder, so the browser keeps it)
+     if extension_version(&info.id).is_some()
+         && info.extension.is_some()
+@@ -802,6 +1011,129 @@ pub fn install(info: &AddonInfo, progress: &dyn Fn(u64, u64), cancelled: &dyn Fn
+     Ok(now)
+ }
+ 
++/// Brings `file` into `dir`, checks its SHA-256 against the list and unpacks it into `staging` (made anew). Nothing is left of
++/// a file that is not the listed one.
++fn unpack_checked(dir: &Path, file: &FileRef, staging: &Path, progress: &dyn Fn(u64, u64), cancelled: &dyn Fn() -> bool) -> Result<(), String> {
++    let zip = dir.join(".download.zip");
++    let total = file.size;
++    let sha = match download(&file.url, &zip, total, &|n| progress(n, total), cancelled) {
++        Ok(s) => s,
++        Err(e) => {
++            let _ = std::fs::remove_file(&zip);
++            return Err(e);
++        }
++    };
++    if !sha.eq_ignore_ascii_case(file.sha256.trim()) {
++        let _ = std::fs::remove_file(&zip);
++        return Err("the download is not the file the list names (its SHA-256 differs): it was not installed".into());
++    }
++    let _ = std::fs::remove_dir_all(staging);
++    let unpacked = rf_archive::extract(&zip, staging, &mut |_| {}, cancelled);
++    #[cfg(unix)]
++    let unpacked = unpacked.map(|_| unix_bits(&zip, staging));
++    let _ = std::fs::remove_file(&zip);
++    if let Err(e) = unpacked {
++        let _ = std::fs::remove_dir_all(staging);
++        return Err(e.to_string());
++    }
++    Ok(())
++}
++
++/// What a zip made on Unix says of its entries and the unpacking leaves out: which files may be run, and which entries are links.
++/// An add-on that ships a runtime needs both (its own programs, a `node_modules` that is a link into its base). A link is made
++/// only when it stays inside the add-on: a relative target with no `..` in it. Anything else is left as the unpacking made it.
++#[cfg(unix)]
++fn unix_bits(zip: &Path, top: &Path) {
++    use std::io::Read;
++    use std::os::unix::fs::PermissionsExt;
++    let Ok(file) = std::fs::File::open(zip) else { return };
++    let Ok(mut archive) = zip::ZipArchive::new(file) else { return };
++    for i in 0..archive.len() {
++        let Ok(mut entry) = archive.by_index(i) else { continue };
++        let (Some(name), Some(mode)) = (entry.enclosed_name(), entry.unix_mode()) else { continue };
++        let at = top.join(name);
++        if entry.is_symlink() {
++            let mut target = String::new();
++            if entry.take(4096).read_to_string(&mut target).is_err() {
++                continue;
++            }
++            let inside = !target.is_empty() && Path::new(&target).components().all(|c| matches!(c, std::path::Component::Normal(_)));
++            // (the unpacking leaves a link out, or writes its target as a file: either way the link goes there)
++            let free = match std::fs::symlink_metadata(&at) {
++                Ok(m) => m.is_file() && std::fs::remove_file(&at).is_ok(),
++                Err(_) => true,
++            };
++            if inside && free {
++                let _ = std::os::unix::fs::symlink(&target, &at);
++            }
++        } else if entry.is_file() && mode & 0o111 != 0 {
++            let _ = std::fs::set_permissions(&at, std::fs::Permissions::from_mode(mode & 0o777));
++        }
++    }
++}
++
++/// The program `name` in an unpacked version `top`, relative to it: at the top if it is there, else the first one further in, in
++/// name order (an add-on that brings a runtime has other things of that name further in, so the top one wins).
++fn find_program(top: &Path, name: &str) -> Option<String> {
++    if top.join(name).is_file() {
++        return Some(name.to_string());
++    }
++    let mut dirs = vec![top.to_path_buf()];
++    while let Some(d) = dirs.pop() {
++        let mut entries: Vec<_> = std::fs::read_dir(&d).ok()?.flatten().collect();
++        entries.sort_by_key(|e| e.file_name());
++        for e in entries.iter().rev() {
++            // (links are not followed: the program is inside the version)
++            let Ok(t) = e.file_type() else { continue };
++            if t.is_file() && e.file_name() == name {
++                return e.path().strip_prefix(top).ok().map(|r| r.to_string_lossy().into_owned());
++            }
++            if t.is_dir() {
++                dirs.push(e.path());
++            }
++        }
++    }
++    None
++}
++
++/// The version's `base` link to the shared base folder `name` in `dir`.
++fn link_base(link: &Path, dir: &Path, name: &str) -> Result<(), String> {
++    #[cfg(unix)]
++    {
++        let _ = dir;
++        std::os::unix::fs::symlink(Path::new("..").join(name), link).map_err(|e| e.to_string())
++    }
++    // a junction: a symbolic link needs a privilege on Windows, a junction does not (it takes a whole path)
++    #[cfg(windows)]
++    {
++        use std::os::windows::process::CommandExt;
++        let made = std::process::Command::new("cmd")
++            .args(["/c", "mklink", "/J"])
++            .arg(link)
++            .arg(dir.join(name))
++            .creation_flags(0x0800_0000)
++            .output()
++            .map_err(|e| e.to_string())?;
++        if made.status.success() { Ok(()) } else { Err(format!("the base link was not made: {}", String::from_utf8_lossy(&made.stderr).trim())) }
++    }
++}
++
++/// Removes the versions of the add-on in `dir` that are not the one in use, and the bases no version in use sits on. Its files
++/// (`installed.json`, `addon.json`), the browser extension's folder and what is being unpacked (`.…`) stay. Blocking.
++fn prune_in(dir: &Path) {
++    let Some(current) = installed_in(dir).map(|i| i.version) else { return };
++    // the base the version in use sits on stays with it
++    let base = std::fs::read_link(dir.join(&current).join("base")).ok().and_then(|t| t.file_name().map(|n| n.to_string_lossy().into_owned()));
++    let Ok(rd) = std::fs::read_dir(dir) else { return };
++    for e in rd.flatten() {
++        let n = e.file_name().to_string_lossy().into_owned();
++        // (the browser extension's folder is no version: it stays where the browser knows it)
++        if e.path().is_dir() && n != current && Some(&n) != base.as_ref() && n != EXTENSION_DIR && !n.starts_with('.') {
++            let _ = std::fs::remove_dir_all(e.path());
++        }
++    }
++}
++
+ /// Removes `id` (its folder; its own data elsewhere stays).
+ pub fn remove(id: &str) -> Result<(), String> {
+     let dir = dir_of(id).ok_or("no folder for add-ons")?;
+@@ -1050,7 +1382,7 @@ mod tests {
+             let zip = base.join(format!("ext-{version}.zip"));
+             rf_archive::compress(&[src.join("manifest.json"), src.join("background.js")], &zip, rf_archive::Format::Zip, 5, &mut |_| {}, &|| false).unwrap();
+             let bytes = std::fs::read(&zip).unwrap();
+-            FileRef { url: zip.to_string_lossy().into_owned(), sha256: sha_of(&bytes), size: bytes.len() as u64 }
++            FileRef { url: zip.to_string_lossy().into_owned(), sha256: sha_of(&bytes), size: bytes.len() as u64, base: None }
+         };
+         let dir = base.join("addon");
+         let first = unpack_extension(&dir, &make("0.1.0"), &|| false).unwrap();
+@@ -1153,7 +1485,8 @@ mod tests {
+     fn a_list_is_read_and_the_machines_file_is_picked() {
+         let m: Manifest = serde_json::from_str(
+             r#"{"addons":[{"id":"hyperdownload","name":"HyperDownload","version":"0.1.0","license":"MIT","source":"https://github.com/gelenmedya/hyperdownload",
+-               "files":{"x64":{"url":"https://x/a-x64.zip","sha256":"ab","size":10},"arm64":{"url":"https://x/a-arm64.zip","sha256":"cd"}}}]}"#,
++               "files":{"x64":{"url":"https://x/a-x64.zip","sha256":"ab","size":10},"arm64":{"url":"https://x/a-arm64.zip","sha256":"cd"},
++                       "linux-x64":{"url":"https://x/a-linux-x64.zip","sha256":"ef"},"linux-arm64":{"url":"https://x/a-linux-arm64.zip","sha256":"01"}}}]}"#,
+         )
+         .unwrap();
+         let a = &m.addons[0];
+@@ -1173,19 +1506,19 @@ mod tests {
+         // a zip with the program in it
+         let src = tmp.join("src");
+         std::fs::create_dir_all(&src).unwrap();
+-        std::fs::write(src.join("demo.exe"), b"MZ demo").unwrap();
++        std::fs::write(src.join(program_name("demo")), b"MZ demo").unwrap();
+         let zip = tmp.join("demo.zip");
+-        rf_archive::compress(&[src.join("demo.exe")], &zip, rf_archive::Format::Zip, 5, &mut |_| {}, &|| false).unwrap();
++        rf_archive::compress(&[src.join(program_name("demo"))], &zip, rf_archive::Format::Zip, 5, &mut |_| {}, &|| false).unwrap();
+         let sha: String = Sha256::digest(std::fs::read(&zip).unwrap()).iter().map(|b| format!("{b:02x}")).collect();
+-        let mut info = AddonInfo { id: "demo".into(), name: "Demo".into(), version: "0.1.0".into(), license: "MIT".into(), source: String::new(), extension: None, files: Default::default(), experimental: false, by: None, author: None, icon: None, summary: None, description: None, usage: None, screenshots: Vec::new() };
+-        info.files.insert(arch().into(), FileRef { url: zip.display().to_string(), sha256: "00".into(), size: 0 });
++        let mut info = AddonInfo { id: "demo".into(), name: "Demo".into(), version: "0.1.0".into(), license: "MIT".into(), source: String::new(), extension: None, files: Default::default(), experimental: false, by: None, author: None, icon: None, summary: None, description: None, usage: None, screenshots: Vec::new(), update: None };
++        info.files.insert(arch().into(), FileRef { url: zip.display().to_string(), sha256: "00".into(), size: 0, base: None });
+         let err = install(&info, &|_, _| {}, &|| false).unwrap_err();
+         assert!(err.contains("SHA-256"), "{err}");
+         assert!(installed("demo").is_none(), "nothing installed from a wrong file");
+         info.files.get_mut(arch()).unwrap().sha256 = sha.to_uppercase();
+         let got = install(&info, &|_, _| {}, &|| false).unwrap();
+         assert_eq!(installed("demo"), Some(got));
+-        assert!(program("demo").unwrap().ends_with("0.1.0/demo.exe") || program("demo").unwrap().ends_with(r"0.1.0\demo.exe"));
++        assert!(program("demo").unwrap().ends_with(Path::new("0.1.0").join(program_name("demo"))));
+         // an update replaces it and the old version's folder goes
+         info.version = "0.2.0".into();
+         install(&info, &|_, _| {}, &|| false).unwrap();
+@@ -1196,6 +1529,104 @@ mod tests {
+         unsafe { std::env::remove_var("RUSTYFILES_CONFIG_DIR") };
+         let _ = std::fs::remove_dir_all(&tmp);
+     }
++    /// A side-loaded add-on: `<add-ons>/<id>/addon.json` beside its `installed.json`.
++    fn side_loaded(root: &Path, folder: &str, id: &str, update: Option<&str>) {
++        let dir = root.join(folder);
++        std::fs::create_dir_all(dir.join("1.0.0")).unwrap();
++        std::fs::write(dir.join("1.0.0").join(program_name(folder)), b"#!/bin/sh\n").unwrap();
++        std::fs::write(dir.join(INSTALLED), format!(r#"{{"version":"1.0.0","exe":"{}"}}"#, program_name(folder))).unwrap();
++        let update = update.map(|u| format!(r#","update":{}"#, serde_json::to_string(u).unwrap())).unwrap_or_default();
++        std::fs::write(dir.join(ADDON_JSON), format!(r#"{{"id":"{id}","name":"Demo","version":"1.0.0","license":"MIT","source":"https://example.com"{update}}}"#)).unwrap();
++    }
++
++    #[test]
++    fn a_side_loaded_add_on_counts_only_under_its_own_folders_name() {
++        let root = scratch_file("side");
++        let _ = std::fs::remove_dir_all(&root);
++        side_loaded(&root, "demo", "demo", None);
++        // (an addon.json that names another add-on, or a path, is no add-on)
++        side_loaded(&root, "liar", "demo", None);
++        side_loaded(&root, "climber", "../climber", None);
++        assert_eq!(local_in(&root).iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["demo"]);
++        assert_eq!(installed_in(&root.join("demo")).map(|i| i.exe), Some(program_name("demo")));
++        assert_eq!(name("demo"), "Demo", "the tab's title, read with the list");
++        let _ = std::fs::remove_dir_all(&root);
++    }
++
++    #[test]
++    fn an_add_ons_own_list_speaks_for_it_only_and_names_folders_it_may() {
++        let list = |version: &str| -> Manifest {
++            let entry = |id: &str| format!(r#"{{"id":"{id}","name":"X","version":{},"license":"MIT","source":""}}"#, serde_json::to_string(version).unwrap());
++            serde_json::from_str(&format!(r#"{{"addons":[{},{}]}}"#, entry("other"), entry("demo"))).unwrap()
++        };
++        assert_eq!(own_entry(list("2.0.0+b1"), "demo").map(|a| a.id), Some("demo".to_string()));
++        assert!(own_entry(list("2.0.0"), "third").is_none());
++        for bad in ["../x", "..", "addon.json", "installed.json", "Installed.JSON", "base-1", "extension", "1.0\n", ".hidden", "-1", "a/b", ""] {
++            assert!(own_entry(list(bad), "demo").is_none(), "{bad:?}");
++        }
++        // a list in a file (a file: URL or a path); plain http is not read
++        let root = scratch_file("own-list");
++        let _ = std::fs::remove_dir_all(&root);
++        std::fs::create_dir_all(&root).unwrap();
++        std::fs::write(root.join("list.json"), r#"{"addons":[{"id":"demo","name":"Demo","version":"3.0.0","license":"MIT","source":""}]}"#).unwrap();
++        let mut addon: AddonInfo = serde_json::from_str(r#"{"id":"demo","name":"Demo","version":"1.0.0","license":"MIT","source":""}"#).unwrap();
++        addon.update = Some(format!("file://{}", root.join("list.json").display()).replace('\\', "/").replace("file://C:", "file:///C:"));
++        assert_eq!(own_update(&addon).map(|a| a.version).as_deref(), Some("3.0.0"));
++        addon.update = Some(root.join("list.json").display().to_string());
++        assert_eq!(own_update(&addon).map(|a| a.version).as_deref(), Some("3.0.0"));
++        addon.update = Some("http://127.0.0.1:1/list.json".into());
++        assert!(own_update(&addon).is_none());
++        let _ = std::fs::remove_dir_all(&root);
++    }
++
++    #[test]
++    fn an_update_from_its_own_list_shares_the_base_and_leaves_the_old_version() {
++        let root = scratch_file("layered");
++        let _ = std::fs::remove_dir_all(&root);
++        let feed = root.join("feed");
++        // the version: the program at its top, another thing of that name further in (a runtime's), and its addon.json
++        let pack = feed.join("pack");
++        std::fs::create_dir_all(pack.join("lib").join(program_name("demo"))).unwrap();
++        std::fs::write(pack.join("lib").join(program_name("demo")).join(program_name("demo")), b"deeper").unwrap();
++        std::fs::write(pack.join(program_name("demo")), b"top").unwrap();
++        std::fs::write(pack.join(ADDON_JSON), r#"{"id":"demo","name":"Demo 2","version":"2.0.0","license":"MIT","source":""}"#).unwrap();
++        let zip = feed.join("demo.zip");
++        rf_archive::compress(&[pack.join(program_name("demo")), pack.join("lib"), pack.join(ADDON_JSON)], &zip, rf_archive::Format::Zip, 5, &mut |_| {}, &|| false).unwrap();
++        let base_src = feed.join("basepack");
++        std::fs::create_dir_all(&base_src).unwrap();
++        std::fs::write(base_src.join("runtime.txt"), b"runtime").unwrap();
++        let base_zip = feed.join("base.zip");
++        rf_archive::compress(&[base_src.join("runtime.txt")], &base_zip, rf_archive::Format::Zip, 5, &mut |_| {}, &|| false).unwrap();
++        let file_of = |p: &Path| FileRef { url: p.display().to_string(), sha256: sha_of(&std::fs::read(p).unwrap()), size: 0, base: None };
++        let mut file = file_of(&zip);
++        file.base = Some(Box::new(file_of(&base_zip)));
++        let base_name = format!("base-{}", &file.base.as_ref().unwrap().sha256[..16]);
++        let version = |v: &str| -> AddonInfo {
++            let mut a: AddonInfo = serde_json::from_str(&format!(r#"{{"id":"demo","name":"Demo","version":"{v}","license":"MIT","source":""}}"#)).unwrap();
++            a.files.insert(arch().into(), file.clone());
++            a
++        };
++        let dir = root.join("addons").join("demo");
++        let got = install_in(&dir, &version("2.0.0"), &|| false, &|_, _| {}, &|| false).unwrap();
++        assert_eq!(got.exe, program_name("demo"), "the program at the top, not the one further in");
++        assert_eq!(std::fs::read(dir.join("2.0.0").join(&got.exe)).unwrap(), b"top");
++        assert_eq!(std::fs::read(dir.join("2.0.0").join("base").join("runtime.txt")).unwrap(), b"runtime");
++        assert_eq!(local_in(&root.join("addons")).first().map(|a| a.name.clone()).as_deref(), Some("Demo 2"), "the version's addon.json comes up");
++        // the next version names the same base: it is not fetched again (its zip is gone now), and the old version goes
++        std::fs::write(dir.join(&base_name).join("mark.txt"), b"kept").unwrap();
++        std::fs::remove_file(&base_zip).unwrap();
++        install_in(&dir, &version("3.0.0"), &|| false, &|_, _| {}, &|| false).unwrap();
++        assert!(dir.join("3.0.0").join("base").join("mark.txt").is_file());
++        assert!(!dir.join("2.0.0").exists() && dir.join(&base_name).is_dir());
++        assert!(dir.join(INSTALLED).is_file() && dir.join(ADDON_JSON).is_file());
++        // while a tab runs it, the version it runs stays (a later look removes it)
++        install_in(&dir, &version("4.0.0"), &|| true, &|_, _| {}, &|| false).unwrap();
++        assert!(dir.join("3.0.0").is_dir());
++        prune_in(&dir);
++        assert!(!dir.join("3.0.0").exists() && dir.join("4.0.0").is_dir() && dir.join(&base_name).is_dir());
++        let _ = std::fs::remove_dir_all(&root);
++    }
++
+     /// The store's opened row: a list may say what an add-on is, how it is used and show pictures of it; an older list says none.
+     #[test]
+     fn the_list_can_describe_an_add_on_and_an_older_list_still_reads() {
+diff --git a/crates/rf-app/src/addons_page.rs b/crates/rf-app/src/addons_page.rs
+index b2dd75c..776a2b7 100644
+--- a/crates/rf-app/src/addons_page.rs
++++ b/crates/rf-app/src/addons_page.rs
+@@ -74,6 +74,130 @@ struct State {
+     fresh_stats: bool,
+     /// The order the add-ons are shown in.
+     addon_sort: AddonSort,
++    /// The side-loaded add-ons, with what is installed of each and what its own list names, read off the interface thread when
++    /// the page is drawn and again after an add-on changed (`addons::CHANGES` then); the ones being installed from here.
++    local: Option<Vec<Local>>,
++    local_seen: Option<u64>,
++    local_loading: bool,
++    local_busy: std::collections::HashSet<String>,
++}
++
++#[derive(Clone)]
++struct Local {
++    info: AddonInfo,
++    have: Option<addons::Installed>,
++    listed: Option<AddonInfo>,
++}
++
++/// The theme's name as an add-on is told it (`--theme`, and its page's `data-host-theme`).
++pub(crate) fn theme_name(theme: crate::settings::ThemePref) -> &'static str {
++    match theme {
++        crate::settings::ThemePref::System => "system",
++        crate::settings::ThemePref::Light => "light",
++        crate::settings::ThemePref::Dark => "dark",
++        crate::settings::ThemePref::Black => "black",
++    }
++}
++
++/// Reads the side-loaded add-ons again when one changed (or the first time), off the interface thread: their own lists are
++/// asked too, for the Update button.
++fn load_local(cx: &mut App) {
++    let changes = addons::CHANGES.load(Ordering::Relaxed);
++    let st = state(cx);
++    if st.local_loading || st.local_seen == Some(changes) {
++        return;
++    }
++    st.local_loading = true;
++    st.local_seen = Some(changes);
++    cx.spawn(async move |cx| {
++        let found = cx
++            .background_spawn(async {
++                addons::local().into_iter().map(|info| Local { have: addons::installed(&info.id), listed: addons::own_update(&info), info }).collect::<Vec<_>>()
++            })
++            .await;
++        cx.update(|cx| {
++            let st = state(cx);
++            st.local_loading = false;
++            st.local = Some(found);
++            cx.refresh_windows();
++        });
++    })
++    .detach();
++}
++
++/// Installs the version a side-loaded add-on's own list names (its Update button).
++fn install_local(info: AddonInfo, cx: &mut App) {
++    if !addons::begin_install(&info.id) {
++        return;
++    }
++    let st = state(cx);
++    st.errors.remove(&info.id);
++    st.local_busy.insert(info.id.clone());
++    cx.refresh_windows();
++    cx.spawn(async move |cx| {
++        let i = info.clone();
++        let got = cx.background_spawn(async move { addons::install_own(&i, &|_, _| {}, &|| false) }).await;
++        cx.update(|cx| {
++            addons::end_install(&info.id, &info.version, got.is_ok());
++            let st = state(cx);
++            st.local_busy.remove(&info.id);
++            if let Err(e) = got {
++                st.errors.insert(info.id.clone(), e);
++            }
++            cx.refresh_windows();
++        });
++    })
++    .detach();
++}
++
++/// The side-loaded add-ons: each opens its page in a tab, updates from its own list, and can be removed. Shown with no
++/// connection too: they need no list of ours.
++fn local_section(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
++    load_local(cx);
++    // (one the list has too is shown there, as ever)
++    let listed: std::collections::HashSet<String> = match &state(cx).manifest {
++        Some(Ok(m)) => m.addons.iter().map(|a| a.id.clone()).collect(),
++        _ => Default::default(),
++    };
++    let local: Vec<Local> = state(cx).local.clone().unwrap_or_default().into_iter().filter(|l| !listed.contains(&l.info.id)).collect();
++    if local.is_empty() {
++        return Vec::new();
++    }
++    let mut out = vec![heading(p, t!("Side-loaded add-ons"), Some(local.len().to_string()))];
++    for Local { info, have, listed } in local {
++        let id = info.id.clone();
++        let busy = state(cx).local_busy.contains(&id);
++        let mut detail = match &have {
++            Some(h) => format!("{} {} · {}", t!("Kurulu"), h.version, info.license),
++            None => format!("{} · {}", t!("Not installed"), info.license),
++        };
++        if let Some(e) = state(cx).errors.get(&id) {
++            detail = format!("{detail} · {e}");
++        }
++        let mut row = h_flex().gap_2().flex_wrap().items_center();
++        if busy {
++            row = row.child(div().text_sm().text_color(p.text_secondary).child(t!("Installing…")));
++        } else {
++            if have.is_some() {
++                let i = id.clone();
++                row = row.child(action(SharedString::from(format!("addon-local-open-{id}")), p, t!("Aç"), true, move |window, cx| {
++                    crate::workspace::open_addon(&i, window, cx)
++                }));
++            }
++            if let Some(l) = listed.filter(|l| l.file().is_some() && have.as_ref().is_none_or(|h| h.version != l.version)) {
++                let label = t!("Update to {version}").replace("{version}", &l.version);
++                row = row.child(action(SharedString::from(format!("addon-local-update-{id}")), p, label, have.is_none(), move |_, cx| install_local(l.clone(), cx)));
++            }
++            let i = id.clone();
++            row = row.child(action(SharedString::from(format!("addon-local-remove-{id}")), p, t!("Kaldır"), false, move |_, cx| remove(i.clone(), cx)));
++        }
++        if !info.source.is_empty() {
++            let source = info.source.clone();
++            row = row.child(action(SharedString::from(format!("addon-local-source-{id}")), p, t!("Kaynak kodu"), false, move |_, _| open_url(source.clone())));
++        }
++        out.push(card(p, L::Puzzle, &info.name, Some(&detail), row.into_any_element()));
++    }
++    out
+ }
+ 
+ /// The order of the add-ons on the page: the list's own, or by a number of theirs (the user, 2026-12-19).
+@@ -1330,12 +1454,7 @@ fn addon_row(info: &AddonInfo, p: &Palette, cx: &mut App) -> AnyElement {
+                 row = row.child(action(SharedString::from(format!("addon-open-{id}")), p, t!("Aç"), !update, move |_, cx| {
+                     // (the add-on takes rustyfiles' theme and language for its first frame: HyperTask's README)
+                     let s = cx.global::<crate::settings::Settings>();
+-                    let theme = match s.theme {
+-                        crate::settings::ThemePref::System => "system",
+-                        crate::settings::ThemePref::Light => "light",
+-                        crate::settings::ThemePref::Dark => "dark",
+-                        crate::settings::ThemePref::Black => "black",
+-                    };
++                    let theme = theme_name(s.theme);
+                     let args = ["--theme".to_string(), theme.to_string(), "--lang".to_string(), s.language.code().to_string()];
+                     let exe = exe.clone();
+                     std::thread::spawn(move || {
+@@ -1733,6 +1852,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
+             .child(div().max_w(px(640.)).text_sm().text_color(p.text_secondary).child(t!("Eklentiler rustyfiles'a ayrı programlar olarak eklenir: yalnızca siz kurunca indirilir, rustyfiles'ın listesindeki parmak iziyle (SHA-256) denetlenir ve istediğiniz zaman kaldırılır.")))
+             .into_any_element(),
+     ];
++    out.extend(local_section(p, cx));
+     let st = state(cx);
+     let manifest = match &st.manifest {
+         None => {
+diff --git a/crates/rf-app/src/background.rs b/crates/rf-app/src/background.rs
+index a42a5a7..4cdb6da 100644
+--- a/crates/rf-app/src/background.rs
++++ b/crates/rf-app/src/background.rs
+@@ -200,6 +200,7 @@ pub fn quit_all(cx: &mut App) {
+         rf_win::single_instance::send_to(&crate::look::ipc::app_name(), &crate::look::ipc::Msg::Quit.encode());
+     }
+     crate::workspace::save_all_sessions(cx);
++    crate::workspace::end_all_addon_pages(cx);
+     let windows = cx.windows();
+     if !crate::workspace::any_main_window(cx) {
+         crate::quit_when_idle(cx);
+diff --git a/crates/rf-app/src/folder_view.rs b/crates/rf-app/src/folder_view.rs
+index 76a96e8..5301107 100644
+--- a/crates/rf-app/src/folder_view.rs
++++ b/crates/rf-app/src/folder_view.rs
+@@ -1917,6 +1917,10 @@ pub struct FolderView {
+     disk_usage: Option<Entity<crate::disk_usage::DiskUsageView>>,
+     /// HyperDownload's page, while this view shows it.
+     downloads: Option<Entity<crate::downloads_view::DownloadsView>>,
++    /// A side-loaded add-on's page, while this view shows it (its program runs as long as the page exists), and the folder the
++    /// tab was opened from, its program's working folder.
++    addon: Option<Entity<crate::addon_page::AddonPage>>,
++    pub(crate) addon_folder: Option<PathBuf>,
+     /// Git status of the repository containing this folder (if any).
+     pub git: Option<Arc<rf_win::git::GitStatus>>,
+     /// Last commit per child of the current folder (commit columns), keyed by name.
+@@ -2355,6 +2359,8 @@ impl FolderView {
+             _bin_sub: None,
+             disk_usage: None,
+             downloads: None,
++            addon: None,
++            addon_folder: None,
+             git: None,
+             git_commits: None,
+             column_cache: Default::default(),
+@@ -2406,6 +2412,25 @@ impl FolderView {
+         self.history.current()
+     }
+ 
++    /// The add-on's page this view shows, if it does.
++    pub(crate) fn addon_page(&self) -> Option<Entity<crate::addon_page::AddonPage>> {
++        self.addon.clone()
++    }
++
++    /// The last tab closes while it is an add-on's page: the program ends and the tab goes Home (it cannot go anywhere while it is
++    /// the add-on's page).
++    pub(crate) fn leave_addon(&mut self, cx: &mut Context<Self>) {
++        self.addon = None;
++        self.navigate(Location::Home, cx);
++    }
++
++    /// Ends the add-on's program (the window closes). The page stays, stopped: drawn once more it does not start it again.
++    pub(crate) fn end_addon(&mut self, cx: &mut Context<Self>) {
++        if let Some(page) = &self.addon {
++            page.update(cx, |pg, _| pg.close());
++        }
++    }
++
+     pub fn title(&self, cx: &App) -> String {
+         if let Location::Tag(id) = self.location() {
+             if let Some(d) = cx.global::<crate::tags::Tags>().0.def(*id) {
+@@ -2434,6 +2459,9 @@ impl FolderView {
+         if let Location::DiskUsage(p) = self.location() {
+             return crate::disk_usage::title(p);
+         }
++        if let Location::Addon(id) = self.location() {
++            return crate::addons::name(id);
++        }
+         crate::i18n::td(&self.location().title())
+     }
+ 
+@@ -2449,6 +2477,7 @@ impl FolderView {
+             Location::Shell { .. } => L::Usb,
+             Location::DiskUsage(_) => L::ChartPie,
+             Location::Downloads => L::ArrowDownToLine,
++            Location::Addon(_) => L::Puzzle,
+             Location::Path(p) if rf_win::network::server_root(p).is_some() => L::Server,
+             // the archive itself or a folder inside it (name check only: no disk access here, not even for a `.001` name)
+             Location::Path(p) if crate::archive_view::is_browsable_path_by_name(p) => L::FileArchive,
+@@ -2544,6 +2573,12 @@ impl FolderView {
+     }
+ 
+     pub fn navigate(&mut self, to: Location, cx: &mut Context<Self>) {
++        // an add-on's tab stays that page until it is closed: going elsewhere from it opens a tab, so a click in the sidebar or Up
++        // never ends a clean-up or a task half way
++        if matches!(self.location(), Location::Addon(_)) && self.addon.is_some() && to != *self.location() {
++            cx.emit(FolderEvent::OpenInFrontTab(to));
++            return;
++        }
+         // Settings → "This PC opens Home": the drives are on Home too (and This PC is never put in the history)
+         let to = if this_pc_to_home(cx.global::<crate::settings::Settings>().this_pc_opens_home, &to) { Location::Home } else { to };
+         // the subfolders of a compared tab: the other pane opens the same folder (`compare::compare_follow`), once this one is done
+@@ -3344,6 +3379,9 @@ impl FolderView {
+         if !downloads_kept(self.location()) {
+             self.downloads = None;
+         }
++        if !matches!(self.location(), Location::Addon(_)) {
++            self.addon = None;
++        }
+         // (another listing: a click made before it is not the first click of a double click in it)
+         self.load_serial += 1;
+         // (the ".." row of the folder that goes does not keep the keyboard in the next one)
+@@ -7755,7 +7793,7 @@ impl FolderView {
+         // Settings → "tc_keys", Total Commander's keys: Space marks or unmarks the item under the cursor (it stays), * marks all or
+         // none, F3 is the preview (Space's, upstream). The list has the keyboard here, so a text box never gets these; a name being
+         // typed ahead keeps its Space.
+-        let tc_list = self.tc_on && !matches!(self.location(), Location::Home | Location::Settings | Location::DiskUsage(_) | Location::Downloads);
++        let tc_list = self.tc_on && !matches!(self.location(), Location::Home | Location::Settings | Location::DiskUsage(_) | Location::Downloads | Location::Addon(_));
+         if tc_list && self.renaming.is_none() && !m.control && !m.alt && !m.platform {
+             let typing = !self.typeahead.0.is_empty() && now.duration_since(self.typeahead.1) <= std::time::Duration::from_millis(900);
+             let star = ev.keystroke.key_char.as_deref() == Some("*");
+@@ -8481,7 +8519,7 @@ impl FolderView {
+         }
+         let handle = match self.location() {
+             Location::Settings => self.settings_scroll.clone(),
+-            Location::Home | Location::DiskUsage(_) | Location::Downloads | Location::RecycleBin => return,
++            Location::Home | Location::DiskUsage(_) | Location::Downloads | Location::Addon(_) | Location::RecycleBin => return,
+             _ if self.view_mode == ViewMode::Columns => return,
+             _ => self.scroll.0.borrow().base_handle.clone(),
+         };
+@@ -13113,6 +13151,19 @@ impl Render for FolderView {
+                 };
+                 self.wrap_nav_anim(div().size_full().child(dv).into_any_element(), true)
+             }
++            Location::Addon(id) => {
++                let page = match &self.addon {
++                    Some(page) => page.clone(),
++                    None => {
++                        let (id, folder) = (id.clone(), self.addon_folder.clone());
++                        let page = cx.new(|cx| crate::addon_page::AddonPage::new(id, folder, cx));
++                        self.addon = Some(page.clone());
++                        page
++                    }
++                };
++                // (no slide: the web view over it is placed where the page ends up, not where it passes)
++                div().size_full().child(page).into_any_element()
++            }
+             Location::RecycleBin => {
+                 let rv = self.bin_view(cx);
+                 self.wrap_nav_anim(div().size_full().child(rv).into_any_element(), true)
+diff --git a/crates/rf-app/src/hyperdownload.rs b/crates/rf-app/src/hyperdownload.rs
+index 32d4f89..8a33a73 100644
+--- a/crates/rf-app/src/hyperdownload.rs
++++ b/crates/rf-app/src/hyperdownload.rs
+@@ -811,8 +811,8 @@ mod e2e {
+         // the add-on, installed as the Add-ons page does it
+         use sha2::Digest;
+         let sha: String = sha2::Sha256::digest(std::fs::read(&zip).unwrap()).iter().map(|b| format!("{b:02x}")).collect();
+-        let mut info = crate::addons::AddonInfo { id: ID.into(), name: "HyperDownload".into(), version: "0.1.0".into(), license: "MIT".into(), source: String::new(), extension: None, files: Default::default(), experimental: false, by: None, author: None, icon: None, summary: None, description: None, usage: None, screenshots: Vec::new() };
+-        info.files.insert(crate::addons::arch().into(), crate::addons::FileRef { url: zip.display().to_string(), sha256: sha, size: 0 });
++        let mut info = crate::addons::AddonInfo { id: ID.into(), name: "HyperDownload".into(), version: "0.1.0".into(), license: "MIT".into(), source: String::new(), extension: None, files: Default::default(), experimental: false, by: None, author: None, icon: None, summary: None, description: None, usage: None, screenshots: Vec::new(), update: None };
++        info.files.insert(crate::addons::arch().into(), crate::addons::FileRef { url: zip.display().to_string(), sha256: sha, size: 0, base: None });
+         crate::addons::install(&info, &|_, _| {}, &|| false).unwrap();
+         // a server: 3 MB with ranges
+         let body: Vec<u8> = (0..3_000_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
+diff --git a/crates/rf-app/src/i18n_en.rs b/crates/rf-app/src/i18n_en.rs
+index f65a12e..6c41b9a 100644
+--- a/crates/rf-app/src/i18n_en.rs
++++ b/crates/rf-app/src/i18n_en.rs
+@@ -3573,5 +3573,16 @@ pub const EN: &[(&str, &str)] = &[
+     // Restart and shut down without asking first (issue 3196)
+     ("Yeniden başlat ve kapat sormadan çalışsın", "Restart and shut down without asking first"),
+     ("Başlat panelinin ya da Dock menüsünün güç menüsünde Yeniden başlat ya da Kapat seçilince onay adımı atlanır", "Skip the confirmation step when choosing Restart or Shut down in the power menu of the Start panel or Dock menu"),
++    // A side-loaded add-on's page in a tab (addon_page.rs; English as the source until translated)
++    ("{name} is not installed.", "{name} is not installed."),
++    ("Starting {name}…", "Starting {name}…"),
++    ("{name} did not start.", "{name} did not start."),
++    ("{name} stopped.", "{name} stopped."),
++    ("Add-on pages need an X11 session here.", "Add-on pages need an X11 session here."),
++    ("The page could not be shown: {why}", "The page could not be shown: {why}"),
++    ("Side-loaded add-ons", "Side-loaded add-ons"),
++    ("Not installed", "Not installed"),
++    ("Installing…", "Installing…"),
++    ("Update to {version}", "Update to {version}"),
+ ];
+ 
+diff --git a/crates/rf-app/src/lib.rs b/crates/rf-app/src/lib.rs
+index 1844b54..088ad79 100644
+--- a/crates/rf-app/src/lib.rs
++++ b/crates/rf-app/src/lib.rs
+@@ -47,6 +47,7 @@ mod donate;
+ mod ferry;
+ mod addons;
+ mod addons_page;
++mod addon_page;
+ mod hyperdownload;
+ mod hd_history;
+ mod downloads_view;
+@@ -749,6 +750,8 @@ fn save_and_quit(cx: &mut App) {
+     // a launch meanwhile is told `leaving` and waits for the mutex; the trace gives the real time of this wait)
+     let stopped = rx.recv_timeout(std::time::Duration::from_secs(2)).is_ok();
+     rf_win::handover::trace(&format!("quit: index stopped {}, ending", if stopped { "in time" } else { "late (2 s limit)" }));
++    // (the add-ons' pages' programs end with rustyfiles, whatever window they were in)
++    addon_page::stop_all();
+     cx.quit();
+ }
+ 
+@@ -1771,6 +1774,8 @@ pub fn main() {
+         // add-on updates: looked for in the background, offered in the status bar (or installed, when the user wants that)
+         if !bar_preview {
+             addons_page::start_checks(cx);
++            // the side-loaded add-ons follow their own lists (addons::follow_updates)
++            addons::follow_updates();
+         }
+         // The add-ons move out of rustyfiles' own folder, where an update ended them (see `addons::root`); HyperDownload's browser
+         // registration then names its new place. Otherwise that registration is written again only when an older rustyfiles
+diff --git a/crates/rf-app/src/state_api.rs b/crates/rf-app/src/state_api.rs
+index 78a5323..374fbfe 100644
+--- a/crates/rf-app/src/state_api.rs
++++ b/crates/rf-app/src/state_api.rs
+@@ -66,6 +66,7 @@ fn kind_of(l: &Location) -> &'static str {
+         Location::Tag(_) => "tag",
+         Location::Library { .. } => "library",
+         Location::Shell { .. } => "shell",
++        Location::Addon(_) => "addon",
+         #[allow(unreachable_patterns)]
+         _ => "other",
+     }
+diff --git a/crates/rf-app/src/themes_market.rs b/crates/rf-app/src/themes_market.rs
+index 4d9dc20..1db7399 100644
+--- a/crates/rf-app/src/themes_market.rs
++++ b/crates/rf-app/src/themes_market.rs
+@@ -203,7 +203,7 @@ mod tests {
+             version: "1".into(),
+             description: String::new(),
+             colors: vec![],
+-            file: FileRef { url: src.display().to_string(), sha256: "00".repeat(32), size: 0 },
++            file: FileRef { url: src.display().to_string(), sha256: "00".repeat(32), size: 0, base: None },
+         };
+         let err = install_in(&root, &info, &|| false).unwrap_err();
+         assert!(err.contains("SHA-256"), "{err}");
+diff --git a/crates/rf-app/src/workspace.rs b/crates/rf-app/src/workspace.rs
+index 192d64c..d43d8a0 100644
+--- a/crates/rf-app/src/workspace.rs
++++ b/crates/rf-app/src/workspace.rs
+@@ -951,6 +951,10 @@ pub struct Workspace {
+     hd_installed: bool,
+     /// The tab being opened now stays a single pane whatever "Open new tabs in dual pane" says (`open_tab_selecting`).
+     single_pane_once: bool,
++    /// The installed side-loaded add-ons (id, name), each a row of the sidebar that opens its page, and `addons::CHANGES` when they
++    /// were last read (off the interface thread).
++    side_addons: Vec<(String, String)>,
++    side_addons_seen: Option<u64>,
+     /// `addons::CHANGES` when `hd_installed` was looked at.
+     hd_seen: u64,
+     last_session: Vec<String>,
+@@ -1391,6 +1395,7 @@ fn session_text(loc: &Location) -> String {
+         Location::Search { root, .. } => root.to_string_lossy().into_owned(),
+         Location::RecycleBin => "shell:RecycleBinFolder".into(),
+         Location::Downloads => "rustyfiles:downloads".into(),
++        Location::Addon(id) => format!("rustyfiles:addon/{id}"),
+         Location::Shell { parsing, name } => format!("{SHELL_PREFIX}{parsing}\t{name}"),
+         _ => String::new(),
+     }
+@@ -1586,6 +1591,23 @@ pub(crate) fn open_workspaces(cx: &App) -> Vec<(AnyWindowHandle, WeakEntity<Work
+     cx.try_global::<OpenWorkspaces>().map(|g| g.0.clone()).unwrap_or_default()
+ }
+ 
++/// Opens (or brings to the front) the page of the side-loaded add-on `id` in the workspace of `window` (the Add-ons page's Open).
++pub(crate) fn open_addon(id: &str, window: &mut Window, cx: &mut App) {
++    let here = window.window_handle();
++    if let Some(ws) = open_workspaces(cx).into_iter().find(|(h, _)| *h == here).and_then(|(_, ws)| ws.upgrade()) {
++        ws.update(cx, |ws, cx| ws.navigate(Location::Addon(id.to_string()), window, cx));
++    }
++}
++
++/// Every window's add-on pages end their programs (the app quits, its windows go).
++pub(crate) fn end_all_addon_pages(cx: &mut App) {
++    for (_, ws) in open_workspaces(cx) {
++        if let Some(ws) = ws.upgrade() {
++            ws.update(cx, |w, cx| w.end_addon_pages(cx));
++        }
++    }
++}
++
+ /// Every window's sidebar reads its places again (a drive renamed in Properties: issue 729, the old name stayed until a restart).
+ pub fn refresh_places_everywhere(cx: &mut App) {
+     for (_, ws) in open_workspaces(cx) {
+@@ -2113,7 +2135,7 @@ mod search_history_tests {
+ 
+ /// The pages a window keeps in one tab: asked for again, the tab that shows them comes to the front (issues 281, 300, 1412).
+ fn one_tab_per_window(loc: &Location) -> bool {
+-    matches!(loc, Location::Settings | Location::RecycleBin | Location::Downloads)
++    matches!(loc, Location::Settings | Location::RecycleBin | Location::Downloads | Location::Addon(_))
+ }
+ 
+ /// Whether two places are the same one for a tab that is there already: equal, or This PC and Home when `this_pc_opens_home` turns
+@@ -2576,6 +2598,7 @@ impl Workspace {
+             note_close_asked();
+             if let Some(ws) = ws.upgrade() {
+                 timed_close_step("saving the session and the settings", || ws.update(cx, |w, cx| w.save_session(window, cx)));
++                ws.update(cx, |w, cx| w.end_addon_pages(cx));
+             }
+             timed_close_step("releasing the preview host", || Self::release_preview_host(window));
+             // The window goes off the screen NOW. What follows a closing window can take a while: when it was the last one, the
+@@ -2703,6 +2726,8 @@ impl Workspace {
+             viewport_w: 1300.,
+             crumb_room: Default::default(),
+             hd_installed: crate::addons::installed(crate::hyperdownload::ID).is_some(),
++            side_addons: Vec::new(),
++            side_addons_seen: None,
+             single_pane_once: false,
+             hd_seen: crate::addons::CHANGES.load(std::sync::atomic::Ordering::Relaxed),
+             last_session: Vec::new(),
+@@ -3649,13 +3674,17 @@ impl Workspace {
+         if self.tabs.len() <= 1 {
+             // the window can stay, its tab going Home (issue 456); a Home tab stays as it is
+             if cx.global::<crate::settings::Settings>().last_tab_close == crate::settings::LastTabClose::Home {
+-                if !matches!(self.active_tab().read(cx).location(), Location::Home) {
++                if matches!(self.active_tab().read(cx).location(), Location::Addon(_)) {
++                    // (closing an add-on's tab does end it: the tab itself goes Home)
++                    self.active_tab().clone().update(cx, |v, cx| v.leave_addon(cx));
++                } else if !matches!(self.active_tab().read(cx).location(), Location::Home) {
+                     self.navigate(Location::Home, window, cx);
+                 }
+                 return;
+             }
+             self.save_session(window, cx);
+             Self::release_preview_host(window);
++            self.end_addon_pages(cx);
+             window.remove_window();
+             return;
+         }
+@@ -4606,6 +4635,18 @@ impl Workspace {
+     }
+ 
+     fn navigate(&mut self, loc: Location, window: &mut Window, cx: &mut Context<Self>) {
++        // an add-on's page always has a tab of its own, one per window (its program runs once there): asked for again, that tab
++        // comes to the front. Its program starts in the folder of the tab it was opened from.
++        if matches!(loc, Location::Addon(_)) {
++            if let Some(ix) = self.tab_showing(&loc, cx) {
++                self.activate(ix, window, cx);
++                return;
++            }
++            let from = self.active_tab().read(cx).location().path().map(Path::to_path_buf);
++            self.open_tab_beside(loc, None, true, window, cx);
++            self.active_tab().clone().update(cx, |v, _| v.addon_folder = from);
++            return;
++        }
+         if matches!(loc, Location::Settings) && let Some(ix) = self.settings_tab_elsewhere(cx) {
+             self.activate(ix, window, cx);
+             return;
+@@ -4795,6 +4836,15 @@ impl Workspace {
+     /// The preview pane shows documents in a window of the shell thread that this window owns. Destroying this window would wait
+     /// for that thread to destroy it: the picker of an app's Open dialog hung on the screen with the PDF it previewed (issue 146).
+     /// So the host is let go first, whenever this window is about to close.
++    /// The add-ons' pages end their programs (and take their web views down) before the window goes: a web view is a child of
++    /// the window.
++    pub(crate) fn end_addon_pages(&mut self, cx: &mut Context<Self>) {
++        let views: Vec<_> = self.tabs.iter().flat_map(|t| std::iter::once(t.left.clone()).chain(t.right.clone())).collect();
++        for v in views {
++            v.update(cx, |v, cx| v.end_addon(cx));
++        }
++    }
++
+     pub(crate) fn release_preview_host(window: &Window) {
+         if let Some(owner) = Self::hwnd(window) {
+             // (without waiting for the shell thread: it may be the one that is busy, see `detach_from`)
+@@ -6791,6 +6841,7 @@ impl Workspace {
+             if self.tabs.len() <= 1 {
+                 self.save_session(window, cx);
+                 Self::release_preview_host(window);
++                self.end_addon_pages(cx);
+                 window.remove_window();
+             } else {
+                 self.release_tab(ix, window, cx);
+@@ -6829,6 +6880,7 @@ impl Workspace {
+                             // (set to Home it stayed open on Home, issue 1294)
+                             this.save_session(window, cx);
+                             Self::release_preview_host(window);
++                            this.end_addon_pages(cx);
+                             window.remove_window();
+                         } else {
+                             this.release_tab(ix, window, cx);
+@@ -6888,6 +6940,7 @@ impl Workspace {
+                 .map(|l| match l {
+                     Location::Path(p) => p.to_string_lossy().into_owned(),
+                     Location::DiskUsage(p) => crate::disk_usage::title(p),
++                    Location::Addon(id) => crate::addons::name(id),
+                     other => crate::i18n::td(&other.title()),
+                 })
+                 .collect()
+@@ -7823,7 +7876,7 @@ impl Workspace {
+             }
+             Location::DiskUsage(path) => vec![(crate::disk_usage::title(path), loc.clone())],
+             // the tag's own name, as the tab says it ("Tag: Red"), not the bare word (a Discord report: the address bar said "Tag")
+-            Location::Tag(_) => vec![(self.active_tab().read(cx).title(cx), loc.clone())],
++            Location::Tag(_) | Location::Addon(_) => vec![(self.active_tab().read(cx).title(cx), loc.clone())],
+             other => vec![(crate::i18n::td(&other.title()), other.clone())],
+         };
+         // Too long for the address box: hide leading segments after the drive behind "…"
+@@ -8546,6 +8599,23 @@ impl Workspace {
+             self.hd_seen = changes;
+             self.hd_installed = crate::addons::installed(crate::hyperdownload::ID).is_some();
+         }
++        if self.side_addons_seen != Some(changes) {
++            self.side_addons_seen = Some(changes);
++            cx.spawn(async move |this, cx| {
++                let found = cx
++                    .background_spawn(async {
++                        crate::addons::local().into_iter().filter(|a| crate::addons::installed(&a.id).is_some()).map(|a| (a.id, a.name)).collect::<Vec<_>>()
++                    })
++                    .await;
++                let _ = this.update(cx, |ws, cx| {
++                    if ws.side_addons != found {
++                        ws.side_addons = found;
++                        cx.notify();
++                    }
++                });
++            })
++            .detach();
++        }
+         let cur = self.active_tab().read(cx).location().clone();
+         let places = self.places.read(cx);
+         let pinned = places.pinned.clone();
+@@ -9189,6 +9259,16 @@ impl Workspace {
+         // HyperDownload and the Recycle Bin: at the bottom above Settings, in the list under the tags, or the Recycle Bin pinned
+         // among folders (Settings › Appearance › Sidebar sections, PR 847)
+         let mut bottom: Vec<AnyElement> = Vec::new();
++        // the side-loaded add-ons' pages, where HyperDownload's page is (above it)
++        for (id, name) in self.side_addons.clone() {
++            let target = Location::Addon(id.clone());
++            let row = self.sidebar_item(format!("sb-addon-{id}").into(), L::Puzzle, p.accent, name, target.clone(), cur == target, false, None, p, cx, &[]);
++            if recycle_place == crate::settings::SidebarRecyclePlace::List {
++                col = col.child(row);
++            } else {
++                bottom.push(row.into_any_element());
++            }
++        }
+         // HyperDownload's page, when the add-on is installed (above the Recycle Bin)
+         if bin_layout.hd_in_list || bin_layout.hd_at_bottom {
+             let row = self.sidebar_item(
+@@ -11593,6 +11673,17 @@ impl Render for Workspace {
+         let overlay_open = crate::prompt::current(window, cx).is_some() || crate::conflict_dialog::current(window, cx).is_some() || self.ops.read(cx).open || self.palette.is_some() || self.quick_jump.is_some() || self.bulk.is_some() || crate::organizer::is_open(window, cx) || crate::prop_chooser::is_open(window, cx) || crate::torrent_choice::is_open(window, cx);
+         let covered = !pane_shown || overlay_open || self.quick_look.is_some();
+         self.preview.update(cx, |pv, _| pv.set_occluded(covered));
++        // an add-on's page is a native view over the window too (addon_page.rs): only the tab in front shows it, not under a dialog
++        let pages: Vec<_> = self
++            .tabs
++            .iter()
++            .enumerate()
++            .flat_map(|(i, t)| std::iter::once(&t.left).chain(t.right.as_ref()).map(move |v| (i, v.clone())))
++            .filter_map(|(i, v)| v.read(cx).addon_page().map(|page| (i, page)))
++            .collect();
++        for (i, page) in pages {
++            page.update(cx, |pg, _| pg.set_covered(i != self.active || overlay_open));
++        }
+         // the window the shell engine's questions belong to (issue 187: they opened behind it)
+         if window.is_window_active() {
+             rf_win::fileops::set_dialog_owner(crate::look::window::hwnd_of(window));
+@@ -12582,7 +12673,7 @@ mod launch_tests {
+             parsing: r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\?\usb#vid_04e8&pid_6860#r58n#{6ac27878-a6fa-4155-ba85-f98f491d4f33}".into(),
+             name: "Galaxy S24".into(),
+         };
+-        for loc in [Location::Path(PathBuf::from(r"C:\Kullanıcılar\Özer")), Location::RecycleBin, Location::Downloads, phone] {
++        for loc in [Location::Path(PathBuf::from(r"C:\Kullanıcılar\Özer")), Location::RecycleBin, Location::Downloads, Location::Addon("my-add_on2".into()), phone] {
+             assert_eq!(parse_launch(&super::session_text(&loc)).0, loc);
+         }
+         // places a session can't keep come back as Home
+@@ -13381,7 +13472,7 @@ mod picker_single_pane_tests {
+         assert!(super::should_reuse_tab(&folder, true));
+         assert!(!super::should_reuse_tab(&Location::Home, false));
+         assert!(!super::should_reuse_tab(&Location::Home, true));
+-        for page in [Location::Settings, Location::RecycleBin, Location::Downloads] {
++        for page in [Location::Settings, Location::RecycleBin, Location::Downloads, Location::Addon("demo".into())] {
+             assert!(super::should_reuse_tab(&page, false));
+             assert!(super::should_reuse_tab(&page, true));
+         }
+diff --git a/crates/rf-core/src/history.rs b/crates/rf-core/src/history.rs
+index 59d3eab..103bfd2 100644
+--- a/crates/rf-core/src/history.rs
++++ b/crates/rf-core/src/history.rs
+@@ -21,6 +21,8 @@ pub enum Location {
+     DiskUsage(PathBuf),
+     /// HyperDownload's page: what is downloading and what was downloaded.
+     Downloads,
++    /// A side-loaded add-on's page (`rustyfiles:addon/<id>`): what its program serves, in a tab.
++    Addon(String),
+ }
+ 
+ impl Location {
+@@ -37,7 +39,13 @@ impl Location {
+         if let Some(search) = Location::from_search_ms(s) {
+             return Some(search);
+         }
+-        let s = s.trim().trim_matches('"').trim_end_matches('\\').to_ascii_lowercase();
++        let s = s.trim().trim_matches('"').trim_end_matches('\\');
++        // (an add-on's id keeps its case: it is the name of its folder. Only the names an add-on folder may have pass)
++        if let Some(id) = s.get(..17).filter(|p| p.eq_ignore_ascii_case("rustyfiles:addon/")).map(|_| &s[17..]) {
++            let plain = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
++            return plain.then(|| Location::Addon(id.to_string()));
++        }
++        let s = s.to_ascii_lowercase();
+         match s.as_str() {
+             THIS_PC_PARSING | "shell:mycomputerfolder" | "shell:::{20d04fe0-3aea-1069-a2d8-08002b30309d}" => Some(Self::this_pc()),
+             HOME_SHELL_PARSING | "::{679f85cb-0220-4080-b29b-5540cc05aab6}" => Some(Self::Home),
+@@ -108,7 +116,7 @@ impl Location {
+             },
+             Location::Search { root, .. } => Some(Location::Path(root.clone())),
+             Location::DiskUsage(p) => Some(Location::Path(p.clone())),
+-            Location::RecycleBin | Location::Settings | Location::Tag(_) | Location::Library { .. } | Location::Downloads => {
++            Location::RecycleBin | Location::Settings | Location::Tag(_) | Location::Library { .. } | Location::Downloads | Location::Addon(_) => {
+                 Some(Location::Home)
+             }
+             Location::Shell { parsing, .. } => Some(shell_parent(parsing)),
+@@ -129,6 +137,7 @@ impl Location {
+             Location::Shell { name, .. } => name.clone(),
+             Location::DiskUsage(p) => crate::tr::tr("Disk kullanımı — {name}").replace("{name}", &display_name(p)),
+             Location::Downloads => "HyperDownload".into(),
++            Location::Addon(id) => id.clone(),
+             Location::Path(p) => display_name(p),
+         }
+     }
+@@ -355,6 +364,17 @@ impl History {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn an_add_ons_page_is_read_back_with_its_id_as_it_was() {
++        assert_eq!(Location::from_shell_name("rustyfiles:addon/Hyper_Task-2"), Some(Location::Addon("Hyper_Task-2".into())));
++        assert_eq!(Location::from_shell_name("\"RustyFiles:Addon/demo\""), Some(Location::Addon("demo".into())));
++        // an add-on's id is the name of its folder: one that could not be (a space, a path) is no add-on's page
++        for bad in ["rustyfiles:addon/", "rustyfiles:addon/my add-on", "rustyfiles:addon/../x", "rustyfiles:addon/a/b"] {
++            assert_eq!(Location::from_shell_name(bad), None, "{bad}");
++        }
++        assert_eq!(Location::Addon("demo".into()).parent(), Some(Location::Home));
++    }
++
+     #[test]
+     fn this_pc_is_only_the_folder_itself() {
+         assert!(Location::this_pc().is_this_pc());
 diff --git a/macos/Sources/RustyFiles/AddonPage.swift b/macos/Sources/RustyFiles/AddonPage.swift
 new file mode 100644
 index 0000000..12a5294
