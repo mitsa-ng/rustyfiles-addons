@@ -3,14 +3,14 @@
     {
       "id": "dsh",
       "name": "DSH",
-      "version": "0.3.0-rc.4-r6",
+      "version": "0.3.0-rc.4-r7",
       "license": "MIT",
       "source": "https://github.com/mitsa-ng/rustyfiles-addons",
       "update": "https://raw.githubusercontent.com/mitsa-ng/rustyfiles-addons/main/addons.json",
       "files": {
         "linux-x64": {
-          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-0.3.0-rc.4-r6/dsh-0.3.0-rc.4-r6-linux-x64.zip",
-          "sha256": "a4786bba68dd3db7527d885f75233674d36ddd702caf04ec3f5916f8d18e87de",
+          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-0.3.0-rc.4-r7/dsh-0.3.0-rc.4-r7-linux-x64.zip",
+          "sha256": "00b3754e0ff1d8e404713ddb59f73c3cf362992501c77f919a00f29479739d6a",
           "size": 80091701,
           "base": {
             "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-base-70bace641735/dsh-base-70bace641735-linux-x64.zip",
@@ -19,13 +19,23 @@
           }
         },
         "macos-arm64": {
-          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-0.3.0-rc.4-r6/dsh-0.3.0-rc.4-r6-macos-arm64.zip",
-          "sha256": "a04305890ea4aef1591ba17596cdd79cf9c4cbe5e7a3ac43bd914b4c4bbd5ddf",
+          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-0.3.0-rc.4-r7/dsh-0.3.0-rc.4-r7-macos-arm64.zip",
+          "sha256": "edf9edeab0cb0d1a8276c72cdbbb25fac98693711c4d61aecfe671bf7a6ca8c8",
           "size": 80397024,
           "base": {
             "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-base-55b4d1ac04f4/dsh-base-55b4d1ac04f4-macos-arm64.zip",
             "sha256": "46672ec24ab6db4a10ebef4ea366f19437f1e5eacc2d2a4be8f6a20113d709a0",
             "size": 175892332
+          }
+        },
+        "x64": {
+          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-0.3.0-rc.4-r7/dsh-0.3.0-rc.4-r7-x64.zip",
+          "sha256": "9f4e3d0ba4e4ca3116d1e3ac23a78d8ddf8064238f3c14dd22934f6c309436a3",
+          "size": 77976320,
+          "base": {
+            "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/dsh-base-d9634fc250db/dsh-base-d9634fc250db-x64.zip",
+            "sha256": "03b3c601d4665771215fd638bd21113e17b2096a72fe9a5932523dcce1508229",
+            "size": 170597563
           }
         }
       }
