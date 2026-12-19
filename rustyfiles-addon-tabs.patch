@@ -1322,10 +1322,10 @@ index f00691d..9aaabe5 100644
  png = "0.18"
 diff --git a/crates/rf-app/src/addon_page.rs b/crates/rf-app/src/addon_page.rs
 new file mode 100644
-index 0000000..eca3beb
+index 0000000..c6a3eec
 --- /dev/null
 +++ b/crates/rf-app/src/addon_page.rs
-@@ -0,0 +1,842 @@
+@@ -0,0 +1,928 @@
 +//! A side-loaded add-on's page in a tab (`Location::Addon`, `rustyfiles:addon/<id>`). The add-on stays a separate program: it is
 +//! started with `--serve --theme <theme> --lang <code>` in the folder its tab was opened from, serves its page on this machine
 +//! only and prints the page's address (`http://127.0.0.1:<port>/…`) on a line of its output; the tab shows that address in a web
@@ -1532,9 +1532,14 @@ index 0000000..eca3beb
 +            return;
 +        }
 +        let scale = window.scale_factor();
++        // (Windows: the screen's coordinates, as the preview pane's: the web view is in a window of its own over ours)
++        #[cfg(windows)]
++        let origin = window.bounds().origin;
++        #[cfg(not(windows))]
++        let origin = point(px(0.), px(0.));
 +        let r = [
-+            (f32::from(bounds.origin.x) * scale).round() as i32,
-+            (f32::from(bounds.origin.y) * scale).round() as i32,
++            ((f32::from(origin.x) + f32::from(bounds.origin.x)) * scale).round() as i32,
++            ((f32::from(origin.y) + f32::from(bounds.origin.y)) * scale).round() as i32,
 +            (f32::from(bounds.size.width) * scale).round().max(1.) as i32,
 +            (f32::from(bounds.size.height) * scale).round().max(1.) as i32,
 +        ];
@@ -1858,8 +1863,8 @@ index 0000000..eca3beb
 +        };
 +        let (url, css, theme) = (url.to_string(), css.map(str::to_string), theme.to_string());
 +        let parent = h.hwnd.get();
-+        return Ok(Some(win_web::WinWeb::start(move || {
-+            make(&url, css.as_deref(), &theme, rect, &win_web::Parent(parent)).map_err(|e| e.to_string())
++        return Ok(Some(win_web::WinWeb::start(parent, rect, move |host, inside| {
++            make(&url, css.as_deref(), &theme, inside, &win_web::Parent(host)).map_err(|e| e.to_string())
 +        })));
 +    }
 +    #[cfg(target_os = "linux")]
@@ -1925,17 +1930,25 @@ index 0000000..eca3beb
 +
 +/// Windows: WebView2 is made and run on a thread of its own. Made on the interface thread, it waits for WebView2 by running
 +/// Windows' messages there, and GPUI's own work then runs inside the call that made it, which GPUI cannot allow (it stopped the
-+/// app). Its window is still a child of ours: it moves, clips and stacks with it. The interface thread only posts to it, never
-+/// waits for it, so the two cannot hold each other up.
++/// app). It sits in a window of its own that our window owns, laid over the tab's page as the preview pane's is: as a child of
++/// ours it lay under GPUI's own drawing, which washed it out. The interface thread only posts to it, never waits for it, so the
++/// two cannot hold each other up.
 +#[cfg(windows)]
 +mod win_web {
 +    use std::sync::mpsc::{Receiver, Sender, channel};
 +    use std::sync::{Arc, Mutex};
 +
 +    use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, Win32WindowHandle};
-+    use windows::Win32::Foundation::{LPARAM, WPARAM};
++    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
++    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 +    use windows::Win32::System::Threading::GetCurrentThreadId;
-+    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, TranslateMessage, WM_APP, WM_USER};
++    use windows::Win32::UI::WindowsAndMessaging::{
++        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, MSG, PM_NOREMOVE, PeekMessageW,
++        PostThreadMessageW, RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER,
++        SetWindowPos, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_APP, WM_USER, WNDCLASSW, WS_CLIPCHILDREN, WS_EX_TOOLWINDOW,
++        WS_POPUP,
++    };
++    use windows::core::w;
 +
 +    /// Our window as wry takes it, on the web view's thread.
 +    pub struct Parent(pub isize);
@@ -1960,13 +1973,18 @@ index 0000000..eca3beb
 +    }
 +
 +    impl WinWeb {
-+        /// Starts the thread, which makes the web view with `make` and runs it until this is dropped.
-+        pub fn start(make: impl FnOnce() -> Result<Option<wry::WebView>, String> + Send + 'static) -> WinWeb {
++        /// Starts the thread, which makes the web view with `make` (in the window it gives it, over the whole of it) and runs it
++        /// over `rect` (the screen's physical pixels) until this is dropped. `owner`: our window.
++        pub fn start(
++            owner: isize,
++            rect: wry::Rect,
++            make: impl FnOnce(isize, wry::Rect) -> Result<Option<wry::WebView>, String> + Send + 'static,
++        ) -> WinWeb {
 +            let (tx, rx) = channel::<Cmd>();
 +            let (id_tx, id_rx) = channel::<u32>();
 +            let failed = Arc::new(Mutex::new(None));
 +            let report = failed.clone();
-+            let _ = std::thread::Builder::new().name("addon-webview".into()).spawn(move || run(make, rx, id_tx, report));
++            let _ = std::thread::Builder::new().name("addon-webview".into()).spawn(move || run(owner, rect, make, rx, id_tx, report));
 +            // (the thread says its id before it makes anything: this wait is short and never on the web view)
 +            let thread = id_rx.recv().unwrap_or(0);
 +            WinWeb { tx, thread, failed }
@@ -2006,40 +2024,108 @@ index 0000000..eca3beb
 +        let _ = unsafe { PostThreadMessageW(thread, WM_APP + 0x41, WPARAM(0), LPARAM(0)) };
 +    }
 +
-+    fn run(make: impl FnOnce() -> Result<Option<wry::WebView>, String>, rx: Receiver<Cmd>, id_tx: Sender<u32>, failed: Arc<Mutex<Option<String>>>) {
++    /// `rect` as x, y, width, height.
++    fn parts(rect: wry::Rect) -> (i32, i32, i32, i32) {
++        let p = rect.position.to_physical::<i32>(1.0);
++        let s = rect.size.to_physical::<u32>(1.0);
++        (p.x, p.y, s.width.max(1) as i32, s.height.max(1) as i32)
++    }
++
++    /// The same size at the window's own top left: where the web view goes inside it.
++    fn inside(rect: wry::Rect) -> wry::Rect {
++        wry::Rect { position: wry::dpi::PhysicalPosition::new(0, 0).into(), size: rect.size }
++    }
++
++    /// The window the web view lives in: a borderless one our window owns (it stays over ours, goes with ours when that is
++    /// minimised, and has no taskbar button).
++    fn host_window(owner: isize, rect: wry::Rect) -> Option<HWND> {
++        let (x, y, w, h) = parts(rect);
++        // SAFETY: plain Win32 calls on this thread; the class is registered once per process (a second registration fails harmlessly)
++        unsafe {
++            let inst = GetModuleHandleW(None).ok()?;
++            let class = w!("rustyfiles-addon-page");
++            let wc = WNDCLASSW { lpfnWndProc: Some(window_proc), hInstance: inst.into(), lpszClassName: class, ..Default::default() };
++            RegisterClassW(&wc);
++            let hwnd = CreateWindowExW(
++                WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0),
++                class,
++                w!(""),
++                WS_POPUP | WS_CLIPCHILDREN,
++                x,
++                y,
++                w,
++                h,
++                Some(HWND(owner as *mut _)),
++                None,
++                Some(inst.into()),
++                None,
++            )
++            .ok()?;
++            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
++            Some(hwnd)
++        }
++    }
++
++    unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
++        // SAFETY: Windows' own default handling for a window of ours
++        unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
++    }
++
++    fn run(
++        owner: isize,
++        rect: wry::Rect,
++        make: impl FnOnce(isize, wry::Rect) -> Result<Option<wry::WebView>, String>,
++        rx: Receiver<Cmd>,
++        id_tx: Sender<u32>,
++        failed: Arc<Mutex<Option<String>>>,
++    ) {
 +        let mut msg = MSG::default();
 +        // SAFETY: plain Win32 calls on this thread's own queue (the peek makes the queue, so a wake posted from now on arrives)
 +        unsafe {
 +            let _ = PeekMessageW(&mut msg, None, WM_USER, WM_USER, PM_NOREMOVE);
 +            let _ = id_tx.send(GetCurrentThreadId());
 +        }
-+        let web = match make() {
++        let fail = |e: String| {
++            if let Ok(mut f) = failed.lock() {
++                *f = Some(e);
++            }
++        };
++        let Some(host) = host_window(owner, rect) else { return fail("no window for the page".into()) };
++        let web = match make(host.0 as isize, inside(rect)) {
 +            Ok(Some(w)) => w,
 +            Ok(None) => return,
 +            Err(e) => {
-+                if let Ok(mut f) = failed.lock() {
-+                    *f = Some(e);
-+                }
-+                return;
++                // SAFETY: our own window, on its own thread
++                let _ = unsafe { DestroyWindow(host) };
++                return fail(e);
 +            }
++        };
++        let end = |web: wry::WebView| {
++            drop(web);
++            // SAFETY: our own window, on its own thread
++            let _ = unsafe { DestroyWindow(host) };
 +        };
 +        loop {
 +            loop {
 +                match rx.try_recv() {
 +                    Ok(Cmd::Bounds(r)) => {
-+                        let _ = web.set_bounds(r);
++                        let (x, y, w, h) = parts(r);
++                        // SAFETY: our own window, on its own thread
++                        let _ = unsafe { SetWindowPos(host, None, x, y, w, h, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER) };
++                        let _ = web.set_bounds(inside(r));
 +                    }
 +                    Ok(Cmd::Visible(v)) => {
-+                        let _ = web.set_visible(v);
++                        // SAFETY: our own window, on its own thread
++                        let _ = unsafe { ShowWindow(host, if v { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
 +                    }
 +                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
-+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => return,
++                    Err(std::sync::mpsc::TryRecvError::Disconnected) => return end(web),
 +                }
 +            }
 +            // SAFETY: this thread's message loop; WebView2's own window messages are dispatched here
 +            unsafe {
 +                if !GetMessageW(&mut msg, None, 0, 0).as_bool() {
-+                    return;
++                    return end(web);
 +                }
 +                let _ = TranslateMessage(&msg);
 +                DispatchMessageW(&msg);
