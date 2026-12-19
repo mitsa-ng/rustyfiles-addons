@@ -1,0 +1,14 @@
+[package]
+name = "dsh-launcher"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "The DSH add-on's program on Windows, where rustyfiles starts <id>.exe"
+
+[[bin]]
+name = "dsh"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "s"
+strip = true

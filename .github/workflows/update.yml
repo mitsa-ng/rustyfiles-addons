@@ -97,7 +97,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev \
-            build-essential curl wget file xdg-utils binutils python3 patchelf
+            build-essential curl wget file xdg-utils binutils python3 patchelf xvfb
       - name: Upstream source with serve mode
         run: |
           git -c core.autocrlf=false clone --depth 1 --branch "v${VERSION%-r*}" https://github.com/harry0703/MangoDisk mangodisk-src
@@ -115,6 +115,10 @@ jobs:
           workspaces: mangodisk-src
       - name: Build
         run: mangodisk/build.sh "$VERSION"
+      - name: Start it the way rustyfiles does
+        env:
+          SMOKE_WRAP: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }}
+        run: scripts/smoke.sh mangodisk mangodisk/payload
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -130,6 +134,7 @@ jobs:
         include:
           - { os: macos-latest, required: true }
           - { os: ubuntu-22.04, required: false }
+          - { os: windows-latest, required: false }
     continue-on-error: ${{ !matrix.required }}
     runs-on: ${{ matrix.os }}
     permissions:
@@ -142,6 +147,8 @@ jobs:
           persist-credentials: false
       - name: Build
         run: dsh/build.sh "$VERSION"
+      - name: Start it the way rustyfiles does
+        run: scripts/smoke.sh dsh dsh/payload dsh/payload-base
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}

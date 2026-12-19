@@ -12,34 +12,45 @@ version=${1:?usage: build.sh <version>}
 case "$version" in *[!A-Za-z0-9._-]*) echo "bad version" >&2; exit 1 ;; esac
 # dsh asks for Node ^24.22.3 || >=26.13.1; this is the 24 LTS line.
 NODE=v24.24.0
-case "$(uname -s)" in Darwin) os=darwin ;; Linux) os=linux ;; *) echo "unsupported system" >&2; exit 1 ;; esac
+case "$(uname -s)" in Darwin) os=darwin ;; Linux) os=linux ;; MINGW* | MSYS* | CYGWIN*) os=win ;; *) echo "unsupported system" >&2; exit 1 ;; esac
 case "$(uname -m)" in arm64 | aarch64) arch=arm64 ;; x86_64) arch=x64 ;; *) echo "unsupported machine" >&2; exit 1 ;; esac
 
 cache="$here/.cache"
 out="$here/payload"
 name="node-$NODE-$os-$arch"
+# Windows: a zip with node.exe at its top; elsewhere a tarball with bin/node
+if [ "$os" = win ]; then archive="$name.zip"; else archive="$name.tar.xz"; fi
 mkdir -p "$cache"
-[ -f "$cache/$name.tar.xz" ] || curl -fsSL "https://nodejs.org/dist/$NODE/$name.tar.xz" -o "$cache/$name.tar.xz"
+[ -f "$cache/$archive" ] || curl -fsSL "https://nodejs.org/dist/$NODE/$archive" -o "$cache/$archive"
 curl -fsSL "https://nodejs.org/dist/$NODE/SHASUMS256.txt" -o "$cache/SHASUMS256.txt"
-want=$(awk -v f="$name.tar.xz" '$2 == f { print $1 }' "$cache/SHASUMS256.txt")
-have=$(shasum -a 256 "$cache/$name.tar.xz" | awk '{ print $1 }')
+want=$(awk -v f="$archive" '$2 == f { print $1 }' "$cache/SHASUMS256.txt")
+have=$(shasum -a 256 "$cache/$archive" | awk '{ print $1 }')
 [ -n "$want" ] && [ "$want" = "$have" ] || { echo "Node.js download does not match its checksum" >&2; exit 1; }
 rm -rf "$cache/$name"
-tar -xJf "$cache/$name.tar.xz" -C "$cache"
+if [ "$os" = win ]; then
+    unzip -q "$cache/$archive" -d "$cache"
+    node="$cache/$name/node.exe"
+    npm() { PATH="$cache/$name:$PATH" "$node" "$cache/$name/node_modules/npm/bin/npm-cli.js" "$@"; }
+else
+    tar -xJf "$cache/$archive" -C "$cache"
+    node="$cache/$name/bin/node"
+    npm() { PATH="$cache/$name/bin:/usr/bin:/bin" "$cache/$name/bin/npm" "$@"; }
+fi
 
 base="$here/payload-base"
 rm -rf "$out" "$base"
 mkdir -p "$out/app" "$base/node/bin" "$base/node_modules/@deepseek-ai"
 # npm builds the payload and stays behind: the add-on runs node alone
-cp "$cache/$name/bin/node" "$base/node/bin/node"
+if [ "$os" = win ]; then cp "$node" "$base/node/node.exe"; else cp "$node" "$base/node/bin/node"; fi
 cp "$cache/$name/LICENSE" "$base/node/LICENSE"
 # no settings of this machine's user: the result must not depend on them
-PATH="$cache/$name/bin:/usr/bin:/bin" npm_config_userconfig=/dev/null \
-    "$cache/$name/bin/npm" install --prefix "$out/app" --no-audit --no-fund --omit=dev "@deepseek-ai/dsh@${version%-r*}"
+npm_config_userconfig=/dev/null npm install --prefix "$out/app" --no-audit --no-fund --omit=dev "@deepseek-ai/dsh@${version%-r*}"
+"$node" "$out/app/node_modules/@deepseek-ai/dsh/lib/bin.js" --version >/dev/null \
+    || { echo "the dsh from npm does not start" >&2; exit 1; }
 # The base: every library that is not dsh's own, and dsh's two packages of native programs.
 # dsh's own packages look for them one folder up, through the node_modules link.
 modules="$out/app/node_modules"
-"$cache/$name/bin/node" -e '
+"$node" -e '
 const { createHash } = require("node:crypto");
 const lock = require(process.argv[1] + "/.package-lock.json");
 const own = /^node_modules\/@deepseek-ai\/(?![^/]*-(darwin|linux|win32)-(arm64|x64)(-[a-z0-9]+)?(\/|$))/;
@@ -57,15 +68,16 @@ for entry in "$modules/@deepseek-ai"/*; do
         mv "$entry" "$base/node_modules/@deepseek-ai/" ;;
     esac
 done
-ln -s base/node_modules "$out/node_modules"
-ln -s "$base" "$out/base"
-cp "$here/dsh" "$out/dsh"
-chmod +x "$out/dsh"
+if [ "$os" = win ]; then
+    # rustyfiles starts <id>.exe on Windows; it makes the node_modules link itself, as a junction
+    cargo build --release --manifest-path "$here/launcher/Cargo.toml"
+    cp "$here/launcher/target/release/dsh.exe" "$out/dsh.exe"
+else
+    ln -s base/node_modules "$out/node_modules"
+    cp "$here/dsh" "$out/dsh"
+    chmod +x "$out/dsh"
+fi
 # the host's colours for dsh's page (rustyfiles puts a tab.css it finds here into the page)
 cp "$here/tab.css" "$out/tab.css"
 sed "s/\"version\": *\"[^\"]*\"/\"version\": \"$version\"/" "$here/addon.json" > "$out/addon.json"
-"$out/base/node/bin/node" "$out/app/node_modules/@deepseek-ai/dsh/lib/bin.js" --version >/dev/null \
-    || { echo "the bundled dsh does not start" >&2; exit 1; }
-# the link to the base was for that check: rustyfiles makes its own where it installs
-rm "$out/base"
 echo "$out"

@@ -7,3 +7,4 @@
 .DS_Store
 /dsh/payload-base/
 /dsh/payload-base.id
+/dsh/launcher/target/
