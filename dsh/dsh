@@ -19,4 +19,7 @@ end() {
 }
 trap end TERM INT
 ( cat <&3 >/dev/null; end ) &
+watcher=$!
 wait "$pid"
+# dsh is gone: nothing may be ended in its name later, when its number is another's
+kill "$watcher" 2>/dev/null

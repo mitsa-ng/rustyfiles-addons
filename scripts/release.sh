@@ -19,9 +19,12 @@ linux-*) (cd "$payload" && zip -qry "$zip" .) ;;
 *) (cd "$payload" && 7z a -tzip "$zip" . >/dev/null) ;;
 esac
 tag="$id-$version"
-gh release view "$tag" >/dev/null 2>&1 \
-    || gh release create "$tag" --title "$id $version" --notes "Built from upstream by .github/workflows/update.yml." \
-    || gh release view "$tag" >/dev/null
+# the builds for the other platforms make the same release at the same moment
+for attempt in 1 2 3 4 5; do
+    gh release view "$tag" >/dev/null 2>&1 && break
+    gh release create "$tag" --title "$id $version" --notes "Built from upstream by .github/workflows/update.yml." && break
+    sleep 5
+done
 gh release upload "$tag" "$zip" --clobber
 # the source of a build that changes upstream's goes with it (MangoDisk is GPL-3.0-only)
 source="$id-$version-source.tar.gz"

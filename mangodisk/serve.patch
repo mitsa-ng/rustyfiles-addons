@@ -160,7 +160,7 @@ index a5b25e8..3b569d8 100644
      let _creation = state
 diff --git a/src-tauri/src/serve-shim.js b/src-tauri/src/serve-shim.js
 new file mode 100644
-index 0000000..5c31ed7
+index 0000000..7434ac7
 --- /dev/null
 +++ b/src-tauri/src/serve-shim.js
 @@ -0,0 +1,112 @@
@@ -215,7 +215,7 @@ index 0000000..5c31ed7
 +
 +  function invoke(cmd, args = {}, options) {
 +    if (cmd === 'plugin:window|is_focused') return Promise.resolve(shown());
-+    if (cmd === 'plugin:event|listen' && focusEvents[args.event]) focusEvents[args.event].add(args.handler);
++    if (cmd === 'plugin:event|listen' && Object.hasOwn(focusEvents, args.event)) focusEvents[args.event].add(args.handler);
 +    return new Promise((resolve, reject) => {
 +      const id = nextCall++;
 +      pending.set(id, { resolve, reject });

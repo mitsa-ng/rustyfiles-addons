@@ -10,7 +10,7 @@ version=${1:?usage: build.sh <version>}
 case "$version" in *[!A-Za-z0-9._-]*) echo "bad version" >&2; exit 1 ;; esac
 src="$here/../mangodisk-src"
 if [ ! -d "$src" ]; then
-    git clone --depth 1 --branch "v${version%-r*}" https://github.com/harry0703/MangoDisk "$src"
+    git -c core.autocrlf=false clone --depth 1 --branch "v${version%-r*}" https://github.com/harry0703/MangoDisk "$src"
     git -C "$src" apply "$here/serve.patch"
     # the one dependency serve mode adds; kept out of the patch so upstream's own changes
     # to its dependency list never make the patch fail

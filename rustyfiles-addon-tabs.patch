@@ -1,6 +1,6 @@
 diff --git a/macos/Sources/RustyFiles/AddonPage.swift b/macos/Sources/RustyFiles/AddonPage.swift
 new file mode 100644
-index 0000000..44e9099
+index 0000000..fb8d9b1
 --- /dev/null
 +++ b/macos/Sources/RustyFiles/AddonPage.swift
 @@ -0,0 +1,203 @@
@@ -16,7 +16,7 @@ index 0000000..44e9099
 +final class AddonPageView: NSView, WKNavigationDelegate, WKUIDelegate {
 +    private let id: String
 +    private let folder: URL?
-+    private var name: String { Addons.names[id] ?? id }
++    private var name: String { Addons.name(id) }
 +    private var run: Process?
 +    private var input: Pipe?
 +    private var web: WKWebView?
@@ -208,7 +208,7 @@ index 0000000..44e9099
 +    }
 +}
 diff --git a/macos/Sources/RustyFiles/Addons.swift b/macos/Sources/RustyFiles/Addons.swift
-index 0505099..3f4012f 100644
+index 0505099..41e19fe 100644
 --- a/macos/Sources/RustyFiles/Addons.swift
 +++ b/macos/Sources/RustyFiles/Addons.swift
 @@ -34,6 +34,9 @@ enum Addons {
@@ -232,7 +232,7 @@ index 0505099..3f4012f 100644
              .appendingPathComponent("rustyfiles", isDirectory: true).appendingPathComponent("addons", isDirectory: true)
      }
  
-@@ -50,7 +55,20 @@ enum Addons {
+@@ -50,7 +55,23 @@ enum Addons {
          let source = ProcessInfo.processInfo.environment["RF_ADDONS_MANIFEST"]
          let url = source.map { $0.hasPrefix("http") ? URL(string: $0)! : URL(fileURLWithPath: $0) } ?? manifestURL
          let data = try fetch(url)
@@ -249,12 +249,15 @@ index 0505099..3f4012f 100644
 +            guard let source = addon.update, let url = URL(string: source), url.scheme == "https" || url.isFileURL,
 +                let data = try? fetch(url), let listed = try? JSONDecoder().decode(Manifest.self, from: data).addons
 +            else { return nil }
-+            return listed.first { $0.id == addon.id && $0.version.range(of: #"^[A-Za-z0-9][A-Za-z0-9._+-]*$"#, options: .regularExpression) != nil }
++            return listed.first {
++                $0.id == addon.id && $0.version.range(of: #"^[A-Za-z0-9][A-Za-z0-9._+-]*\z"#, options: .regularExpression) != nil
++                    && !["addon.json", "installed.json"].contains($0.version)
++            }
 +        }
      }
  
      /// The installed version of `id` and its program, if it is installed.
-@@ -65,6 +83,31 @@ enum Addons {
+@@ -65,6 +86,36 @@ enum Addons {
  
      static func program(_ id: String) -> URL? { installed(id)?.program }
  
@@ -269,7 +272,6 @@ index 0505099..3f4012f 100644
 +                let info = try? JSONDecoder().decode(Info.self, from: data),
 +                info.id == dir.lastPathComponent
 +            else { return nil }
-+            names[info.id] = info.name
 +            return info
 +        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 +    }
@@ -280,13 +282,19 @@ index 0505099..3f4012f 100644
 +        (NSApp.mainWindow?.windowController as? BrowserWindowController)?.navigate(to: BrowserTab.addonURL(id))
 +    }
 +
-+    /// The names of the side-loaded add-ons seen by `local()`, for a tab's title.
-+    nonisolated(unsafe) static var names: [String: String] = [:]
++    /// A side-loaded add-on's name for its tab's title, read once. The main thread's own.
++    nonisolated(unsafe) private static var names: [String: String] = [:]
++    static func name(_ id: String) -> String {
++        if let known = names[id] { return known }
++        let name = local().first { $0.id == id }?.name ?? id
++        names[id] = name
++        return name
++    }
 +
      /// Whether `a` is a newer version than `b` ("0.2.0" > "0.1.9"; a leading "v" is ignored).
      static func newer(_ a: String, than b: String) -> Bool {
          func parts(_ s: String) -> [Int] { s.trimmingCharacters(in: CharacterSet(charactersIn: "v")).split(separator: ".").map { Int($0.prefix { $0.isNumber }) ?? 0 } }
-@@ -77,7 +120,8 @@ enum Addons {
+@@ -77,7 +128,8 @@ enum Addons {
      }
  
      /// Downloads, checks and unpacks `info`, then makes it the version in use. Blocks.
@@ -296,7 +304,7 @@ index 0505099..3f4012f 100644
          guard let file = info.file, let url = URL(string: file.url) else {
              throw FileOps.Failure(message: String(localized: "\(info.name) is not available for this Mac yet."))
          }
-@@ -100,10 +144,13 @@ enum Addons {
+@@ -100,10 +152,13 @@ enum Addons {
          unzip.waitUntilExit()
          try? fm.removeItem(at: zip)
          guard unzip.terminationStatus == 0 else { throw FileOps.Failure(message: String(localized: "\(info.name) could not be unpacked.")) }
@@ -313,32 +321,42 @@ index 0505099..3f4012f 100644
              if u.lastPathComponent == info.id, fm.isExecutableFile(atPath: u.path) {
                  // by path components of the resolved paths: the walker may give /private/var/… for /var/…
                  let base = target.resolvingSymlinksInPath().pathComponents
-@@ -116,8 +163,14 @@ enum Addons {
+@@ -116,9 +171,21 @@ enum Addons {
          try record.write(to: dir.appendingPathComponent("installed.json"), options: .atomic)
          // HyperDownload: its host settings and the browsers' manifests point at the new program
          if info.id == HyperDownload.id { HyperDownload.registerBrowserHost() }
 -        // older versions go once the new one is in use
 -        for old in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where old != info.version && old != "installed.json" {
+-            try? fm.removeItem(at: dir.appendingPathComponent(old))
 +        // a side-loaded add-on's description of itself comes with each version
 +        let about = target.appendingPathComponent("addon.json")
 +        if let data = try? Data(contentsOf: about), (try? JSONDecoder().decode(Info.self, from: data))?.id == info.id {
 +            try? data.write(to: dir.appendingPathComponent("addon.json"), options: .atomic)
 +        }
 +        // older versions go once the new one is in use, unless one is running right now
-+        if inUse() { return }
-+        for old in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where old != info.version && old != "installed.json" && old != "addon.json" {
-             try? fm.removeItem(at: dir.appendingPathComponent(old))
++        if !inUse() { prune(info.id) }
++    }
++
++    /// Removes the versions of `id` that are not the one in use. Blocks.
++    static func prune(_ id: String) {
++        let dir = root.appendingPathComponent(id, isDirectory: true)
++        guard let current = installed(id)?.version else { return }
++        for old in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where old != current && old != "installed.json" && old != "addon.json" {
++            try? FileManager.default.removeItem(at: dir.appendingPathComponent(old))
          }
      }
+ 
 diff --git a/macos/Sources/RustyFiles/AddonsPage.swift b/macos/Sources/RustyFiles/AddonsPage.swift
-index d8f39e4..d100fce 100644
+index d8f39e4..e10d31c 100644
 --- a/macos/Sources/RustyFiles/AddonsPage.swift
 +++ b/macos/Sources/RustyFiles/AddonsPage.swift
-@@ -9,6 +9,21 @@ enum AddonsPage {
+@@ -9,6 +9,28 @@ enum AddonsPage {
      private static var reading = false
      private static var busy: String?
      private static var problem: String?
 +    private static var installing: Set<String> = []
++    /// What did not install ("id version"): not fetched again until the list names another.
++    private static var failed: Set<String> = []
 +
 +    /// Side-loaded add-ons follow their own lists by themselves: looked at when rustyfiles
 +    /// starts and every half hour. A version other than the one in use is installed (its
@@ -346,21 +364,27 @@ index d8f39e4..d100fce 100644
 +    /// waits for a later look.
 +    static func followUpdates() {
 +        Task.detached(priority: .utility) {
-+            let found = Addons.updates(for: Addons.local())
++            let local = Addons.local()
++            let found = Addons.updates(for: local)
++            // a version left behind by an update made while its tab was open goes now; a tab
++            // opened since runs the version in use, which stays
++            let idle = await MainActor.run { local.map(\.id).filter { !AddonPageView.isLive($0) && !installing.contains($0) } }
++            idle.forEach(Addons.prune)
 +            await MainActor.run {
 +                for info in found where info.file != nil && Addons.installed(info.id)?.version != info.version
-+                    && !AddonPageView.isLive(info.id) && !installing.contains(info.id) { install(info) }
++                    && !AddonPageView.isLive(info.id) && !failed.contains("\(info.id) \(info.version)") { install(info) }
 +            }
 +        }
 +    }
  
      private static func changed() {
          NotificationCenter.default.post(name: .rfSettingsChanged, object: nil, userInfo: ["key": "addons"])
-@@ -31,12 +46,15 @@ enum AddonsPage {
+@@ -31,16 +53,23 @@ enum AddonsPage {
      }
  
      private static func install(_ info: Addons.Info) {
-+        installing.insert(info.id)
++        // one at a time for an add-on: a second would unpack over the first
++        guard installing.insert(info.id).inserted else { return }
          busy = String(localized: "Installing \(info.name)…")
          changed()
          let card = StatusCenter.shared.add(title: String(localized: "Installing \(info.name)"), folder: nil, cancel: nil)
@@ -373,13 +397,23 @@ index d8f39e4..d100fce 100644
                  busy = nil
                  switch result {
                  case .success: card.succeed(); problem = nil
-@@ -56,15 +74,18 @@ enum AddonsPage {
+-                case .failure(let e): card.fail(e.localizedDescription); problem = e.localizedDescription
++                case .failure(let e):
++                    card.fail(e.localizedDescription)
++                    problem = e.localizedDescription
++                    failed.insert("\(info.id) \(info.version)")
+                 }
+                 changed()
+             }
+@@ -56,15 +85,20 @@ enum AddonsPage {
              icon: "puzzle", control: .buttons([(String(localized: "Look again"), { listed = nil; problem = nil; read() })])))
          if let problem { rows.append(.card(title: problem, detail: nil, icon: "triangle-alert", control: .none)) }
          if let busy { rows.append(.card(title: busy, detail: nil, icon: "download", control: .none)) }
 -        for info in listed ?? [] {
 +        // the catalog's add-ons, then the side-loaded ones it does not list (shown offline too)
 +        let catalog = listed ?? []
++        // a side-loaded add-on takes whatever version its own list names, older ones too
++        let own = Set(Addons.local().map(\.id))
 +        for info in catalog + Addons.local().filter({ l in !catalog.contains { $0.id == l.id } }) {
              let have = Addons.installed(info.id)
              var buttons: [(String, () -> Void)] = []
@@ -391,11 +425,11 @@ index d8f39e4..d100fce 100644
              if let have {
 -                if Addons.newer(info.version, than: have.version) {
 +                if info.id != HyperDownload.id { buttons.append((String(localized: "Open"), { Addons.open(info.id) })) }
-+                if info.file != nil, Addons.newer(info.version, than: have.version) {
++                if info.file != nil, own.contains(info.id) ? info.version != have.version : Addons.newer(info.version, than: have.version) {
                      buttons.append((String(localized: "Update to \(info.version)"), { install(info) }))
                  }
                  buttons.append((String(localized: "Remove"), {
-@@ -80,7 +101,7 @@ enum AddonsPage {
+@@ -80,7 +114,7 @@ enum AddonsPage {
                  title: info.name,
                  detail: "\(state) · \(info.license)" + (info.id == HyperDownload.id
                      ? " · " + String(localized: "Downloads with many connections, resumes where it stopped, torrents and magnet links. \"Download from a link…\" in a folder's menu.") : ""),
@@ -421,7 +455,7 @@ index 0b4f5ec..0ca1277 100644
          Shortcuts.installMouseMonitor()
          MountWatcher.start()
 diff --git a/macos/Sources/RustyFiles/BrowserWindowController.swift b/macos/Sources/RustyFiles/BrowserWindowController.swift
-index 0b6d2d8..daa5306 100644
+index 0b6d2d8..9f7fc2c 100644
 --- a/macos/Sources/RustyFiles/BrowserWindowController.swift
 +++ b/macos/Sources/RustyFiles/BrowserWindowController.swift
 @@ -60,11 +60,23 @@ final class BrowserTab {
@@ -453,7 +487,7 @@ index 0b6d2d8..daa5306 100644
          if isSettings { return TabInfo(title: String(localized: "Settings"), icon: "settings") }
          if isHome { return TabInfo(title: String(localized: "Home"), icon: "house") }
          if isDownloads { return TabInfo(title: "HyperDownload", icon: "download") }
-+        if let id = addonID { return TabInfo(title: Addons.names[id] ?? id, icon: "puzzle") }
++        if let id = addonID { return TabInfo(title: Addons.name(id), icon: "puzzle") }
          if let tag = tagName { return TabInfo(title: tag, icon: "tag") }
          if let s = smartFolder { return TabInfo(title: s.deletingPathExtension().lastPathComponent, icon: "folder-search") }
          if let s = searchSpec { return TabInfo(title: "“\(s.query)”", icon: "search") }
