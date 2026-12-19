@@ -1,0 +1,22 @@
+#!/bin/sh
+# rustyfiles add-on program for DSH: serves dsh's own web interface for the tab, in the
+# folder the tab was opened from, with the Node.js and the dsh that came in this folder.
+# It ends dsh when rustyfiles closes this script's stdin, and ends itself when dsh does, so
+# the tab can say that dsh stopped.
+here=$(cd "$(dirname "$0")" && pwd)
+# the tools a user's own dsh settings name (MCP servers) are found where they usually live
+PATH="$here/node/bin:$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+export PATH
+exec 3<&0
+"$here/node/bin/node" "$here/app/node_modules/@deepseek-ai/dsh/lib/bin.js" --profile web --no-open --port 0 3<&- &
+pid=$!
+# dsh can take its time over a polite request while a page is still connected: it gets five
+# seconds, then it is ended
+end() {
+    kill "$pid" 2>/dev/null
+    sleep 5
+    kill -9 "$pid" 2>/dev/null
+}
+trap end TERM INT
+( cat <&3 >/dev/null; end ) &
+wait "$pid"

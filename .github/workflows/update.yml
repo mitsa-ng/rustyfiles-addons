@@ -1,0 +1,138 @@
+name: Update add-ons
+
+# Follows upstream: when MangoDisk publishes a release or dsh a version on npm, the add-on
+# is built again, released here and listed in addons.json, which rustyfiles reads.
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['mangodisk/**', 'dsh/**', 'scripts/**', '.github/workflows/update.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: What is new upstream
+    runs-on: ubuntu-22.04
+    outputs:
+      mangodisk: ${{ steps.versions.outputs.mangodisk }}
+      dsh: ${{ steps.versions.outputs.dsh }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          listed() { node -p "(require('./addons.json').addons.find(a => a.id === '$1') || {}).version || ''"; }
+          mangodisk="$(gh api repos/harry0703/MangoDisk/releases/latest --jq .tag_name | sed 's/^v//')-r$(cat mangodisk/revision)"
+          dsh="$(npm view @deepseek-ai/dsh version)-r$(cat dsh/revision)"
+          for pair in "mangodisk=$mangodisk" "dsh=$dsh"; do
+            case "${pair#*=}" in *[!A-Za-z0-9._-]*) echo "unexpected version: $pair"; exit 1 ;; esac
+            if [ "$(listed "${pair%%=*}")" != "${pair#*=}" ]; then echo "$pair" >> "$GITHUB_OUTPUT"; fi
+          done
+          cat "$GITHUB_OUTPUT"
+
+  mangodisk:
+    name: MangoDisk ${{ matrix.os }}
+    needs: check
+    if: needs.check.outputs.mangodisk != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, required: true }
+          - { os: ubuntu-22.04, required: false }
+          - { os: windows-latest, required: false }
+    # the Mac build is the one rustyfiles can show today; the others must not hold it back
+    continue-on-error: ${{ !matrix.required }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.mangodisk }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev \
+            build-essential curl wget file xdg-utils binutils python3 patchelf
+      - name: Upstream source with serve mode
+        run: |
+          git clone --depth 1 --branch "v${VERSION%-r*}" https://github.com/harry0703/MangoDisk mangodisk-src
+          git -C mangodisk-src apply "$PWD/mangodisk/serve.patch"
+          (cd mangodisk-src/src-tauri && cargo add tiny_http@0.12.0)
+          tar --exclude .git -czf "mangodisk-$VERSION-source.tar.gz" mangodisk-src
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: mangodisk-src/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mangodisk-src
+      - name: Build
+        run: mangodisk/build.sh "$VERSION"
+      - name: Release
+        run: scripts/release.sh mangodisk "$VERSION" mangodisk/payload
+
+  dsh:
+    name: DSH ${{ matrix.os }}
+    needs: check
+    if: needs.check.outputs.dsh != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, required: true }
+          - { os: ubuntu-22.04, required: false }
+    continue-on-error: ${{ !matrix.required }}
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.check.outputs.dsh }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: dsh/build.sh "$VERSION"
+      - name: Release
+        run: scripts/release.sh dsh "$VERSION" dsh/payload
+
+  publish:
+    name: List the new versions
+    needs: [check, mangodisk, dsh]
+    if: always() && (needs.mangodisk.result == 'success' || needs.dsh.result == 'success')
+    runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Write addons.json
+        env:
+          MANGODISK: ${{ needs.mangodisk.result == 'success' && needs.check.outputs.mangodisk || '' }}
+          DSH: ${{ needs.dsh.result == 'success' && needs.check.outputs.dsh || '' }}
+        run: |
+          for pair in "mangodisk=$MANGODISK" "dsh=$DSH"; do
+            id=${pair%%=*} version=${pair#*=}
+            [ -n "$version" ] || continue
+            gh release download "$id-$version" --pattern '*.zip' --dir "zips/$id"
+            node scripts/manifest.mjs "$id" "$version" "zips/$id" "$GITHUB_REPOSITORY"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add addons.json
+          git diff --cached --quiet || { git commit -m "List the add-ons' new versions"; git push; }

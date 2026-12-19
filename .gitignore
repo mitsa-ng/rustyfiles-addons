@@ -1,0 +1,7 @@
+# upstream source checked out by mangodisk/build.sh, and what the builds leave behind
+/mangodisk-src/
+/mangodisk/payload/
+/dsh/payload/
+/dsh/.cache/
+/dist/
+.DS_Store

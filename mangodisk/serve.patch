@@ -1,0 +1,611 @@
+diff --git a/public/serve-relay.html b/public/serve-relay.html
+new file mode 100644
+index 0000000..078a436
+--- /dev/null
++++ b/public/serve-relay.html
+@@ -0,0 +1,9 @@
++<!doctype html>
++<html lang="en">
++  <head>
++    <meta charset="UTF-8" />
++    <title>MangoDisk relay</title>
++    <script src="/serve-relay.js"></script>
++  </head>
++  <body></body>
++</html>
+diff --git a/public/serve-relay.js b/public/serve-relay.js
+new file mode 100644
+index 0000000..7e34286
+--- /dev/null
++++ b/public/serve-relay.js
+@@ -0,0 +1,30 @@
++// Serve mode, in the hidden relay window: carries the page's calls (src-tauri/src/serve.rs)
++// to Tauri's IPC and hands the answers, channel messages and events back.
++const internals = window.__TAURI_INTERNALS__;
++const push = message => internals.invoke('serve_push', { message: JSON.stringify(message) });
++// The relay window must stay hidden and alive, and this copy is updated with its host.
++const refused =
++  /^(plugin:window\|(show|hide|close|destroy|minimize|unminimize|maximize|unmaximize|toggle_maximize|set_focus|set_fullscreen|start_dragging)|plugin:updater\|.*|plugin:process\|.*|acquire_app_update|resident_quit|resident_open_main)$/;
++
++window.__serveRelay = text => {
++  const { id, cmd, args, options, made, dropped } = JSON.parse(text);
++  // Every call gets an answer, or the page would wait for ever. A rejection keeps its "err"
++  // key through JSON even when it carries no value.
++  const fail = err => push({ id, err: err ?? null });
++  try {
++    for (const cb of made) internals.callbacks.set(cb, data => push({ cb, data }));
++    for (const cb of dropped) internals.callbacks.delete(cb);
++    if (refused.test(cmd)) return push({ id, ok: null });
++    // shortcut: results travel as JSON, so a binary result (fs readFile) arrives empty,
++    // send those as base64 when a served page needs one
++    internals.invoke(cmd, args, options).then(ok => push({ id, ok }), fail);
++  } catch (error) {
++    fail(String(error));
++  }
++};
++
++push({
++  metadata: internals.metadata,
++  plugins: internals.plugins,
++  os: window.__TAURI_OS_PLUGIN_INTERNALS__,
++});
+diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+index 5dbf540..a1533d2 100644
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -4,6 +4,7 @@ mod commands;
+ mod events;
+ mod resident;
+ mod runtime_diagnostics;
++mod serve;
+ #[cfg(windows)]
+ pub use resident::taskbar_display::run_layout_helper_mode;
+ mod services;
+@@ -137,7 +138,8 @@ pub fn run() {
+         );
+     // This plugin must be registered before every other plugin so a secondary
+     // process exits before it can initialize application services.
+-    let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(
++    let serve_mode = serve::requested();
++    let single_instance = tauri_plugin_single_instance::init(
+         move |app, args, _| {
+             // A second launch must not bypass the native compatibility prompt.
+             if webview_update_required {
+@@ -155,7 +157,13 @@ pub fn run() {
+                 );
+             }
+         },
+-    ));
++    );
++    // Serve mode runs beside the desktop application and beside other tabs of its host.
++    let builder = if serve_mode {
++        tauri::Builder::default()
++    } else {
++        tauri::Builder::default().plugin(single_instance)
++    };
+     // The process and updater plugins must inherit only reusable startup arguments.
+     #[cfg(windows)]
+     let builder = builder.manage(startup_environment);
+@@ -179,13 +187,21 @@ pub fn run() {
+         .manage(services::ai_runtime::AiRuntime::default())
+         .plugin(tauri_plugin_dialog::init())
+         .plugin(tauri_plugin_fs::init())
+-        .plugin(
+-            tauri_plugin_log::Builder::new()
++        .plugin({
++            let log = tauri_plugin_log::Builder::new()
+                 .level(LevelFilter::Info)
+                 .max_file_size(LOG_FILE_MAX_BYTES)
+-                .rotation_strategy(RotationStrategy::KeepSome(LOG_ARCHIVE_FILE_COUNT))
+-                .build(),
+-        )
++                .rotation_strategy(RotationStrategy::KeepSome(LOG_ARCHIVE_FILE_COUNT));
++            // Serve mode's stdout carries the page address to the host and nothing else.
++            if serve_mode {
++                log.clear_targets().target(tauri_plugin_log::Target::new(
++                    tauri_plugin_log::TargetKind::LogDir { file_name: None },
++                ))
++            } else {
++                log
++            }
++            .build()
++        })
+         .plugin(tauri_plugin_opener::init())
+         .plugin(tauri_plugin_os::init())
+         .plugin(tauri_plugin_process::init())
+@@ -327,6 +343,7 @@ pub fn run() {
+             commands::feedback::submit_feedback,
+             commands::history::list_history,
+             commands::history::clear_history,
++            serve::serve_push,
+             commands::system_settings::open_privacy_settings,
+             commands::system_settings::open_macos_login_items_settings,
+             commands::system_settings::open_windows_startup_tool,
+@@ -392,13 +409,20 @@ pub fn run() {
+             #[cfg(windows)]
+             services::analysis_launch::queue(app.handle(), &std::env::args().collect::<Vec<_>>());
+             resident::install(app.handle())?;
+-            services::app_updates::start(app.handle());
++            // A served copy is updated together with the add-on that carries it.
++            if !serve_mode {
++                services::app_updates::start(app.handle());
++            }
+             let feedback_store = FeedbackDraftStore::initialize(&app.path().app_cache_dir()?);
+             let feedback_cleanup_store = feedback_store.clone();
+             app.manage(feedback_store);
+             tauri::async_runtime::spawn_blocking(move || {
+                 feedback_cleanup_store.cleanup_stale_drafts();
+             });
++            if serve_mode {
++                serve::start(app.handle())?;
++                return Ok(());
++            }
+             let login_launch = resident::main_window::is_background_launch(std::env::args());
+             let resident_enabled = app
+                 .state::<std::sync::Arc<resident::runtime::ResidentState>>()
+diff --git a/src-tauri/src/resident/main_window.rs b/src-tauri/src/resident/main_window.rs
+index a5b25e8..3b569d8 100644
+--- a/src-tauri/src/resident/main_window.rs
++++ b/src-tauri/src/resident/main_window.rs
+@@ -79,6 +79,10 @@ pub fn open(
+     destination: Destination,
+     source: &'static str,
+ ) -> tauri::Result<()> {
++    // Serve mode has no main window to show: its interface is the host's tab.
++    if crate::serve::requested() {
++        return Ok(());
++    }
+     super::panel::hide(app);
+     let state = app.state::<MainWindowState>();
+     let _creation = state
+diff --git a/src-tauri/src/serve-shim.js b/src-tauri/src/serve-shim.js
+new file mode 100644
+index 0000000..5c31ed7
+--- /dev/null
++++ b/src-tauri/src/serve-shim.js
+@@ -0,0 +1,112 @@
++// Serve mode, in the host's web view: stands in for Tauri's IPC. Calls go to the relay
++// window through the local server (src-tauri/src/serve.rs); answers, channel messages and
++// events come back through one pending request at a time.
++(() => {
++  const boot = window.__SERVE_BOOT__;
++  const token = new URLSearchParams(location.search).get('token') || sessionStorage.getItem('serve-token');
++  sessionStorage.setItem('serve-token', token);
++  const post = (path, body) =>
++    fetch(path, { method: 'POST', headers: { 'x-serve-token': token }, body }).then(response => {
++      if (!response.ok) throw new Error(`serve ${path}: ${response.status}`);
++      return response;
++    });
++
++  const callbacks = new Map();
++  const pending = new Map();
++  // Callback ids made, and given up, since the last call: the relay mirrors them.
++  let made = [];
++  let dropped = [];
++  let nextCall = 1;
++
++  function transformCallback(callback, once) {
++    const id = crypto.getRandomValues(new Uint32Array(1))[0];
++    callbacks.set(id, data => {
++      if (once) unregisterCallback(id);
++      return callback && callback(data);
++    });
++    made.push(id);
++    return id;
++  }
++
++  function unregisterCallback(id) {
++    if (callbacks.delete(id)) dropped.push(id);
++  }
++
++  function runCallback(id, data) {
++    const callback = callbacks.get(id);
++    if (callback) callback(data);
++  }
++
++  // The relay window is never shown, so the page's own visibility stands in for the window's
++  // focus: what refreshes when the application comes to the front (disk capacity, every 15 s
++  // while in front) does so while the host shows this tab.
++  const focusEvents = { 'tauri://focus': new Set(), 'tauri://blur': new Set() };
++  const shown = () => document.visibilityState === 'visible';
++  document.addEventListener('visibilitychange', () => {
++    const event = shown() ? 'tauri://focus' : 'tauri://blur';
++    for (const id of focusEvents[event]) runCallback(id, { event, id: 0, payload: null });
++  });
++
++  function invoke(cmd, args = {}, options) {
++    if (cmd === 'plugin:window|is_focused') return Promise.resolve(shown());
++    if (cmd === 'plugin:event|listen' && focusEvents[args.event]) focusEvents[args.event].add(args.handler);
++    return new Promise((resolve, reject) => {
++      const id = nextCall++;
++      pending.set(id, { resolve, reject });
++      const call = JSON.stringify({ id, cmd, args, options, made, dropped });
++      made = [];
++      dropped = [];
++      post('/__serve/send', call).catch(error => {
++        pending.delete(id);
++        reject(error);
++      });
++    });
++  }
++
++  function receive(message) {
++    if ('cb' in message) return runCallback(message.cb, message.data);
++    const call = pending.get(message.id);
++    if (!call) return;
++    pending.delete(message.id);
++    if ('err' in message) call.reject(message.err);
++    else call.resolve(message.ok);
++  }
++
++  (async () => {
++    for (;;) {
++      try {
++        const messages = await (await post('/__serve/poll')).json();
++        messages.forEach(receive);
++      } catch {
++        await new Promise(resolve => setTimeout(resolve, 1000));
++      }
++    }
++  })();
++
++  // The host's theme: its palette (serve-theme.css) and, unless it follows the system, its
++  // choice of light or dark over the application's own.
++  const root = document.documentElement;
++  root.dataset.hostTheme = boot.theme;
++  if (boot.theme !== 'system') {
++    const wanted = boot.theme === 'light' ? 'light' : 'dark';
++    const keep = () => {
++      if (root.dataset.theme !== wanted) root.dataset.theme = wanted;
++    };
++    new MutationObserver(keep).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
++    keep();
++  }
++
++  window.__TAURI_INTERNALS__ = {
++    invoke,
++    transformCallback,
++    unregisterCallback,
++    runCallback,
++    callbacks,
++    metadata: boot.metadata,
++    plugins: boot.plugins,
++    convertFileSrc: path => path,
++  };
++  window.__TAURI_OS_PLUGIN_INTERNALS__ = boot.os;
++  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
++  window.isTauri = true;
++})();
+diff --git a/src-tauri/src/serve-theme.css b/src-tauri/src/serve-theme.css
+new file mode 100644
+index 0000000..16bf36a
+--- /dev/null
++++ b/src-tauri/src/serve-theme.css
+@@ -0,0 +1,86 @@
++/* Serve mode: the host's palette (rustyfiles' light, dark and black themes, value for value
++   from its theme.rs) over MangoDisk's own tokens, so the tab reads as a page of the host.
++   The accent is the system's, shaded the way the host shades it. */
++
++:root:root:root:root[data-host-theme] {
++  --host-accent: color-mix(in srgb, AccentColor 75%, black);
++  --host-on-accent: #ffffff;
++  --background: #f3f3f3;
++  --workspace: #ffffff;
++  --sidebar: #f3f3f3;
++  --card: #f9f9f9;
++  --popover: #ffffff;
++  --foreground: #1a1a1a;
++  --muted-foreground: #525252;
++  --muted: #f3f3f3;
++  --secondary: #ebebeb;
++  --popover-hover: #f3f3f3;
++  --result-hover: #f5f5f5;
++  --border: rgb(0 0 0 / 11%);
++  --input: rgb(0 0 0 / 45%);
++  --destructive: #c42b1c;
++  --destructive-foreground: #ffffff;
++  --destructive-text: #c42b1c;
++  --switch-track: #8a8a8a;
++}
++
++:root:root:root:root[data-host-theme][data-theme='dark'] {
++  --host-accent: color-mix(in srgb, AccentColor 55%, white);
++  --host-on-accent: #1a1a1a;
++  --background: #202020;
++  --workspace: #1e1e1e;
++  --sidebar: #202020;
++  --card: #2c2c2c;
++  --popover: #2c2c2c;
++  --foreground: #f1f1f1;
++  --muted-foreground: #bbbbbb;
++  --muted: #2c2c2c;
++  --secondary: #343434;
++  --popover-hover: #3a3a3a;
++  --result-hover: #2a2a2a;
++  --border: rgb(255 255 255 / 8%);
++  --input: rgb(255 255 255 / 40%);
++  --destructive: #ff99a4;
++  --destructive-foreground: #1a1a1a;
++  --destructive-text: #ff99a4;
++  --switch-track: #6a6a6a;
++}
++
++:root:root:root:root[data-host-theme='black'][data-theme='dark'] {
++  --background: #000000;
++  --workspace: #000000;
++  --sidebar: #000000;
++  --card: #0a0a0a;
++  --popover: #141414;
++  --foreground: #ffffff;
++  --muted-foreground: #b8b8b8;
++  --muted: #141414;
++  --secondary: #1f1f1f;
++  --popover-hover: #262626;
++  --result-hover: #141414;
++  --border: rgb(255 255 255 / 14%);
++}
++
++:root:root:root:root[data-host-theme],
++:root:root:root:root[data-host-theme][data-theme='dark'] {
++  --brand-primary: var(--host-accent);
++  --brand-primary-foreground: var(--host-on-accent);
++  --primary-text: var(--host-accent);
++  --primary-hover: color-mix(in srgb, var(--host-accent) 86%, var(--foreground));
++  --ring: var(--host-accent);
++  --accent: color-mix(in srgb, var(--host-accent) 16%, var(--workspace));
++  --accent-foreground: var(--host-accent);
++  --sidebar-accent: color-mix(in srgb, var(--host-accent) 16%, var(--background));
++  --sidebar-accent-foreground: var(--host-accent);
++  --sidebar-foreground: var(--foreground);
++  --sidebar-muted-foreground: var(--muted-foreground);
++  --sidebar-border: var(--border);
++  --secondary-foreground: var(--foreground);
++  --result-expanded: var(--muted);
++}
++
++/* The first paint, before the application's own styles and theme are in. */
++html[data-host-theme] body,
++html[data-host-theme] .startup-screen {
++  background: var(--workspace);
++}
+diff --git a/src-tauri/src/serve.rs b/src-tauri/src/serve.rs
+new file mode 100644
+index 0000000..30b02e1
+--- /dev/null
++++ b/src-tauri/src/serve.rs
+@@ -0,0 +1,235 @@
++//! Serve mode (`--serve`): the interface is shown by another program's web view (a tab of a
++//! file manager) instead of a window of this application.
++//!
++//! A server on 127.0.0.1 hands that web view the built frontend and `serve-shim.js`, which
++//! stands in for Tauri's IPC there. A hidden window (the relay, `serve-relay.html`) has the
++//! real IPC: each call of the page is evaluated in it and its answers, channel messages and
++//! events are queued for the page to collect. Commands, events and state stay the
++//! application's own.
++//!
++//! The address is printed on stdout once the relay is ready. The host keeps this process's
++//! stdin open; its end ends the process.
++use std::io::Read;
++use std::sync::{Arc, Mutex, MutexGuard};
++
++use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
++
++pub const ARGUMENT: &str = "--serve";
++const TOKEN_HEADER: &str = "x-serve-token";
++const SHIM: &str = include_str!("serve-shim.js");
++const THEME: &str = include_str!("serve-theme.css");
++const HEAD: &str = "<head><script src=\"/__serve/shim.js\"></script>\
++<link rel=\"stylesheet\" href=\"/__serve/theme.css\">";
++/// A deletion can name many thousands of paths in one call.
++const MAXIMUM_CALL_BYTES: u64 = 64 * 1024 * 1024;
++
++pub fn requested() -> bool {
++    std::env::args()
++        .skip(1)
++        .any(|argument| argument == ARGUMENT)
++}
++
++/// The host's theme (`--theme light|dark|black`, else it follows the system).
++fn host_theme() -> &'static str {
++    let mut arguments = std::env::args().skip_while(|argument| argument != "--theme");
++    match arguments.nth(1).as_deref() {
++        Some("light") => "light",
++        Some("dark") => "dark",
++        Some("black") => "black",
++        _ => "system",
++    }
++}
++
++#[derive(Default)]
++pub struct Bridge {
++    port: u16,
++    token: String,
++    /// What the relay reported about itself once loaded; the page's script starts from it.
++    boot: Option<String>,
++    outbox: Vec<String>,
++    /// The page's pending request for the outbox.
++    waiting: Option<tiny_http::Request>,
++}
++
++type Shared = Arc<Mutex<Bridge>>;
++
++fn lock(bridge: &Shared) -> MutexGuard<'_, Bridge> {
++    bridge.lock().unwrap_or_else(|error| error.into_inner())
++}
++
++/// The relay hands over one JSON message for the page. Its first message describes the
++/// relay itself and makes the address public.
++#[tauri::command]
++pub fn serve_push(webview: tauri::Webview, message: String) {
++    let Some(bridge) = webview.try_state::<Shared>() else {
++        return;
++    };
++    if webview.label() != crate::MAIN_WINDOW_LABEL {
++        return;
++    }
++    let mut bridge = lock(&bridge);
++    if bridge.boot.is_none() {
++        bridge.boot = Some(message);
++        println!("http://127.0.0.1:{}/?token={}", bridge.port, bridge.token);
++        return;
++    }
++    bridge.outbox.push(message);
++    flush(&mut bridge);
++}
++
++fn flush(bridge: &mut Bridge) {
++    // shortcut: a batch written to a page that has just gone is lost, keep it until the
++    // next poll if a host ever reloads the page mid-task
++    if bridge.outbox.is_empty() {
++        return;
++    }
++    if let Some(request) = bridge.waiting.take() {
++        let messages = bridge.outbox.drain(..).collect::<Vec<_>>().join(",");
++        reply(
++            request,
++            200,
++            "application/json",
++            format!("[{messages}]").into_bytes(),
++            None,
++        );
++    }
++}
++
++pub fn start(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
++    #[cfg(target_os = "macos")]
++    app.set_activation_policy(tauri::ActivationPolicy::Accessory)?;
++    let server = tiny_http::Server::http("127.0.0.1:0").map_err(|error| error.to_string())?;
++    let port = server
++        .server_addr()
++        .to_ip()
++        .ok_or("serve mode needs a TCP address")?
++        .port();
++    let bridge = Shared::new(Mutex::new(Bridge {
++        port,
++        token: uuid::Uuid::new_v4().simple().to_string(),
++        ..Bridge::default()
++    }));
++    app.manage(bridge.clone());
++    // The relay takes the main window's label: its permissions and the events addressed to
++    // the main window are exactly what the page needs.
++    let relay = WebviewWindowBuilder::new(
++        app,
++        crate::MAIN_WINDOW_LABEL,
++        WebviewUrl::App("serve-relay.html".into()),
++    )
++    .visible(false)
++    .build()?;
++    let handle = app.clone();
++    std::thread::spawn(move || {
++        for request in server.incoming_requests() {
++            respond(&handle, &relay, &bridge, request);
++        }
++    });
++    let handle = app.clone();
++    std::thread::spawn(move || {
++        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
++        log::info!("serve_input_closed");
++        handle.exit(0);
++    });
++    log::info!("serve_started port={port}");
++    Ok(())
++}
++
++fn respond(
++    app: &tauri::AppHandle,
++    relay: &tauri::WebviewWindow,
++    bridge: &Shared,
++    mut request: tiny_http::Request,
++) {
++    let header = |name: &'static str| {
++        request
++            .headers()
++            .iter()
++            .find(|header| header.field.equiv(name))
++            .map(|header| header.value.as_str().to_owned())
++    };
++    let (host, token) = (header("host"), header(TOKEN_HEADER));
++    let (port, expected) = {
++        let bridge = lock(bridge);
++        (bridge.port, bridge.token.clone())
++    };
++    // A page of another site must not reach this server through a name that resolves here.
++    if host.as_deref() != Some(format!("127.0.0.1:{port}").as_str()) {
++        return reply(request, 403, "text/plain", Vec::new(), None);
++    }
++    let path = request.url().split('?').next().unwrap_or("/").to_owned();
++    if *request.method() == tiny_http::Method::Post {
++        // The header cannot be set by a form or by a script of another origin.
++        if token.as_deref() != Some(expected.as_str()) {
++            return reply(request, 403, "text/plain", Vec::new(), None);
++        }
++        match path.as_str() {
++            "/__serve/send" => {
++                let mut call = String::new();
++                let read = request
++                    .as_reader()
++                    .take(MAXIMUM_CALL_BYTES + 1)
++                    .read_to_string(&mut call);
++                if read.is_err() {
++                    return reply(request, 400, "text/plain", Vec::new(), None);
++                }
++                // A cut call would never be answered: refuse it so the page's promise fails.
++                if call.len() as u64 > MAXIMUM_CALL_BYTES {
++                    return reply(request, 413, "text/plain", Vec::new(), None);
++                }
++                // A JSON string is a JavaScript string literal: the call is data, never code.
++                let script = format!("window.__serveRelay({})", serde_json::Value::String(call));
++                let status = if relay.eval(script).is_ok() { 204 } else { 500 };
++                reply(request, status, "text/plain", Vec::new(), None);
++            }
++            "/__serve/poll" => {
++                let mut bridge = lock(bridge);
++                if let Some(previous) = bridge.waiting.replace(request) {
++                    reply(previous, 200, "application/json", b"[]".to_vec(), None);
++                }
++                flush(&mut bridge);
++            }
++            _ => reply(request, 404, "text/plain", Vec::new(), None),
++        }
++        return;
++    }
++    if path == "/__serve/shim.js" {
++        let boot = lock(bridge).boot.clone().unwrap_or_else(|| "{}".into());
++        let theme = host_theme();
++        let script = format!(
++            "window.__SERVE_BOOT__ = Object.assign({boot}, {{ theme: '{theme}' }});\n{SHIM}"
++        );
++        return reply(request, 200, "text/javascript", script.into_bytes(), None);
++    }
++    if path == "/__serve/theme.css" {
++        return reply(request, 200, "text/css", THEME.as_bytes().to_vec(), None);
++    }
++    let Some(asset) = app.asset_resolver().get(path) else {
++        return reply(request, 404, "text/plain", Vec::new(), None);
++    };
++    let body = if asset.mime_type.starts_with("text/html") {
++        String::from_utf8_lossy(&asset.bytes)
++            .replacen("<head>", HEAD, 1)
++            .into_bytes()
++    } else {
++        asset.bytes
++    };
++    // The application's own policy, as its window would get it: scripts of this origin only.
++    reply(request, 200, &asset.mime_type, body, asset.csp_header.as_deref());
++}
++
++fn reply(request: tiny_http::Request, status: u16, mime: &str, body: Vec<u8>, csp: Option<&str>) {
++    let header = |name: &str, value: &str| {
++        tiny_http::Header::from_bytes(name.as_bytes(), value.as_bytes()).expect("static header")
++    };
++    let mut response = tiny_http::Response::from_data(body)
++        .with_status_code(status)
++        .with_header(header("Content-Type", mime))
++        .with_header(header("Cache-Control", "no-store"))
++        .with_header(header("X-Content-Type-Options", "nosniff"));
++    if let Some(csp) = csp {
++        response.add_header(header("Content-Security-Policy", csp));
++    }
++    // The page may have gone away; its next request starts over.
++    let _ = request.respond(response);
++}

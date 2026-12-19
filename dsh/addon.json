@@ -1,0 +1,8 @@
+{
+  "id": "dsh",
+  "name": "DSH",
+  "version": "0",
+  "license": "MIT",
+  "source": "https://github.com/mitsa-ng/rustyfiles-addons",
+  "update": "https://raw.githubusercontent.com/mitsa-ng/rustyfiles-addons/main/addons.json"
+}

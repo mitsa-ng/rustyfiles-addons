@@ -1,0 +1,749 @@
+diff --git a/macos/Sources/RustyFiles/AddonPage.swift b/macos/Sources/RustyFiles/AddonPage.swift
+new file mode 100644
+index 0000000..44e9099
+--- /dev/null
++++ b/macos/Sources/RustyFiles/AddonPage.swift
+@@ -0,0 +1,203 @@
++import AppKit
++import WebKit
++
++/// A side-loaded add-on's page (rustyfiles:addon/<id>). The add-on stays a separate program:
++/// it is started with `--serve --theme <theme> --lang <code>` in the folder its tab was opened
++/// from, serves its page on this Mac only and prints the page's address
++/// (http://127.0.0.1:<port>/…) on a line of its output; the tab shows that address and nothing
++/// else. It is stopped (its input closed, then SIGTERM) when its tab closes or rustyfiles quits.
++@MainActor
++final class AddonPageView: NSView, WKNavigationDelegate, WKUIDelegate {
++    private let id: String
++    private let folder: URL?
++    private var name: String { Addons.names[id] ?? id }
++    private var run: Process?
++    private var input: Pipe?
++    private var web: WKWebView?
++    /// The address the program printed: the only place the page may go.
++    private var home: URL?
++    private let spinner = NSProgressIndicator()
++    private let label = NSTextField(wrappingLabelWithString: "")
++    private lazy var retry = PlainButton(String(localized: "Try again")) { [weak self] in self?.start() }
++    private var quitting: NSObjectProtocol?
++    /// How many pages have each add-on's program running: its files are not replaced meanwhile.
++    private static var live: [String: Int] = [:]
++    static func isLive(_ id: String) -> Bool { live[id, default: 0] > 0 }
++
++    init(id: String, folder: URL?) {
++        self.id = id
++        self.folder = folder
++        super.init(frame: .zero)
++        spinner.style = .spinning
++        label.alignment = .center
++        label.font = Metrics.textSm
++        retry.setAccessibilityElement(true)
++        retry.setAccessibilityRole(.button)
++        retry.setAccessibilityLabel(retry.title)
++        [spinner, label, retry].forEach(addSubview)
++        // shortcut: a crash of rustyfiles leaves a program that ignores its input closing
++        // running, give each add-on a process group to end if that turns up
++        quitting = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
++            MainActor.assumeIsolated { self?.stop() }
++        }
++        start()
++    }
++
++    @available(*, unavailable)
++    required init?(coder: NSCoder) { fatalError() }
++
++    private func start() {
++        stop()
++        guard let program = Addons.program(id) else { return fail(String(localized: "\(name) is not installed.")) }
++        spinner.isHidden = false
++        spinner.startAnimation(nil)
++        retry.isHidden = true
++        label.stringValue = String(localized: "Starting \(name)…")
++        let p = Process(), out = Pipe(), stdin = Pipe()
++        p.executableURL = program
++        p.arguments = ["--serve", "--theme", AppSettings.theme.rawValue, "--lang", AppSettings.language]
++        p.currentDirectoryURL = folder ?? FileManager.default.homeDirectoryForCurrentUser
++        p.standardOutput = out
++        p.standardInput = stdin
++        // the output is read to its end, so a talkative program never stalls on a full pipe
++        let seen = Output()
++        out.fileHandleForReading.readabilityHandler = { [weak self] h in
++            let data = h.availableData
++            if data.isEmpty { h.readabilityHandler = nil; return }
++            guard !seen.found, seen.data.count < 1 << 16 else { return }
++            seen.data.append(data)
++            let text = String(decoding: seen.data, as: UTF8.self)
++            guard let r = text.range(of: #"http://127\.0\.0\.1:\d+\S*(?=\s)"#, options: .regularExpression), let url = URL(string: String(text[r])) else { return }
++            seen.found = true
++            DispatchQueue.main.async { if let self, self.run === p { self.load(url) } }
++        }
++        p.terminationHandler = { [weak self] _ in
++            DispatchQueue.main.async { if let self, self.run === p { self.fail(String(localized: "\(self.name) stopped.")) } }
++        }
++        do { try p.run() } catch { return fail(error.localizedDescription) }
++        run = p
++        input = stdin
++        Self.live[id, default: 0] += 1
++        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
++            if let self, self.run === p, self.home == nil { self.fail(String(localized: "\(self.name) did not start.")) }
++        }
++    }
++
++    /// What the program has printed so far; only its output's one reading queue touches it.
++    private final class Output: @unchecked Sendable {
++        var data = Data()
++        var found = false
++    }
++
++    /// Ends the program and takes its page down.
++    func stop() {
++        let p = run
++        run = nil
++        home = nil
++        if p != nil { Self.live[id, default: 0] -= 1 }
++        try? input?.fileHandleForWriting.close()
++        input = nil
++        if p?.isRunning == true { p?.terminate() }
++        web?.removeFromSuperview()
++        web = nil
++    }
++
++    private func fail(_ text: String) {
++        stop()
++        spinner.stopAnimation(nil)
++        spinner.isHidden = true
++        label.stringValue = text
++        label.isHidden = false
++        retry.isHidden = false
++        needsLayout = true
++    }
++
++    private func load(_ url: URL) {
++        let config = WKWebViewConfiguration()
++        // the address (its port) is new every time, so nothing kept for it would be found again
++        config.websiteDataStore = .nonPersistent()
++        let w = WKWebView(frame: bounds, configuration: config)
++        w.navigationDelegate = self
++        w.uiDelegate = self
++        #if DEBUG
++        w.isInspectable = true
++        #endif
++        // under the label until its first page is in: no white flash on a dark theme
++        w.isHidden = true
++        addSubview(w)
++        web = w
++        home = url
++        w.load(URLRequest(url: url))
++    }
++
++    override func layout() {
++        super.layout()
++        web?.frame = bounds
++        label.textColor = Palette.of(self).textSecondary
++        spinner.frame = NSRect(x: bounds.midX - 16, y: bounds.midY + 8, width: 32, height: 32)
++        label.frame = NSRect(x: 40, y: bounds.midY - 40, width: max(bounds.width - 80, 0), height: 40)
++        let s = retry.intrinsicContentSize
++        retry.frame = NSRect(x: bounds.midX - s.width / 2, y: bounds.midY - 52 - s.height, width: s.width, height: s.height)
++    }
++
++    // MARK: the page
++
++    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
++        guard webView.isHidden else { return }
++        webView.isHidden = false
++        spinner.stopAnimation(nil)
++        spinner.isHidden = true
++        label.isHidden = true
++        // only the tab in front takes the keyboard
++        if !isHidden { window?.makeFirstResponder(webView) }
++    }
++
++    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
++        fail(String(localized: "\(name) stopped."))
++    }
++
++    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
++        if webView.isHidden { fail(error.localizedDescription) }
++    }
++
++    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
++        guard let url = action.request.url, let home else { return .cancel }
++        // only the add-on's own page is shown here; a link to anywhere else opens in the browser
++        if url.scheme == "http", url.host == home.host, url.port == home.port { return .allow }
++        if ["about", "blob"].contains(url.scheme) { return .allow }
++        if action.navigationType == .linkActivated { Self.openOutside(url) }
++        return .cancel
++    }
++
++    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
++        if let url = action.request.url { Self.openOutside(url) }
++        return nil
++    }
++
++    private static func openOutside(_ url: URL) {
++        if ["http", "https", "mailto"].contains(url.scheme) { NSWorkspace.shared.open(url) }
++    }
++
++    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
++        let panel = NSOpenPanel()
++        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
++        panel.canChooseDirectories = parameters.allowsDirectories
++        return panel.runModal() == .OK ? panel.urls : nil
++    }
++
++    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
++        let a = NSAlert()
++        a.messageText = name
++        a.informativeText = message
++        a.runModal()
++    }
++
++    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
++        let a = NSAlert()
++        a.messageText = name
++        a.informativeText = message
++        a.addButton(withTitle: String(localized: "OK"))
++        a.addButton(withTitle: String(localized: "Cancel"))
++        return a.runModal() == .alertFirstButtonReturn
++    }
++}
+diff --git a/macos/Sources/RustyFiles/Addons.swift b/macos/Sources/RustyFiles/Addons.swift
+index 0505099..3f4012f 100644
+--- a/macos/Sources/RustyFiles/Addons.swift
++++ b/macos/Sources/RustyFiles/Addons.swift
+@@ -34,6 +34,9 @@ enum Addons {
+         let license: String
+         let source: String
+         let files: [String: FileRef]?
++        /// A side-loaded add-on's own list (addons.json's form, at an https address or in a
++        /// file): where its other versions are published.
++        let update: String?
+         var file: FileRef? { files?[Addons.platform] }
+     }
+ 
+@@ -41,7 +44,9 @@ enum Addons {
+     private struct Installed: Codable { let version: String; let program: String }
+ 
+     static var root: URL {
+-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
++        // RF_ADDONS_ROOT names another folder (the self-test's, so it never touches the real one)
++        if let dir = ProcessInfo.processInfo.environment["RF_ADDONS_ROOT"] { return URL(fileURLWithPath: dir, isDirectory: true) }
++        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+             .appendingPathComponent("rustyfiles", isDirectory: true).appendingPathComponent("addons", isDirectory: true)
+     }
+ 
+@@ -50,7 +55,20 @@ enum Addons {
+         let source = ProcessInfo.processInfo.environment["RF_ADDONS_MANIFEST"]
+         let url = source.map { $0.hasPrefix("http") ? URL(string: $0)! : URL(fileURLWithPath: $0) } ?? manifestURL
+         let data = try fetch(url)
+-        return try JSONDecoder().decode(Manifest.self, from: data).addons
++        let catalog = try JSONDecoder().decode(Manifest.self, from: data).addons
++        return catalog + updates(for: local().filter { l in !catalog.contains { $0.id == l.id } })
++    }
++
++    /// What each side-loaded add-on's own list says of it: the version to use and its download.
++    /// A list speaks for its own add-on only, and one that cannot be read changes nothing.
++    /// The version becomes a folder's name, so it is letters, digits, dots and dashes. Blocks.
++    static func updates(for addons: [Info]) -> [Info] {
++        addons.compactMap { addon in
++            guard let source = addon.update, let url = URL(string: source), url.scheme == "https" || url.isFileURL,
++                let data = try? fetch(url), let listed = try? JSONDecoder().decode(Manifest.self, from: data).addons
++            else { return nil }
++            return listed.first { $0.id == addon.id && $0.version.range(of: #"^[A-Za-z0-9][A-Za-z0-9._+-]*$"#, options: .regularExpression) != nil }
++        }
+     }
+ 
+     /// The installed version of `id` and its program, if it is installed.
+@@ -65,6 +83,31 @@ enum Addons {
+ 
+     static func program(_ id: String) -> URL? { installed(id)?.program }
+ 
++    /// Side-loaded add-ons: a folder dropped into `root` with an addon.json of its own (the
++    /// catalog's fields: id, name, version, license, source) beside installed.json. They need
++    /// no entry in the catalog and no rebuild of the app. The id is the folder's name, so an
++    /// addon.json cannot name a path of its choosing.
++    static func local() -> [Info] {
++        let dirs = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
++        return dirs.compactMap { dir -> Info? in
++            guard let data = try? Data(contentsOf: dir.appendingPathComponent("addon.json")),
++                let info = try? JSONDecoder().decode(Info.self, from: data),
++                info.id == dir.lastPathComponent
++            else { return nil }
++            names[info.id] = info.name
++            return info
++        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
++    }
++
++    /// Shows a side-loaded add-on's page in a tab of the window in front (AddonPageView starts
++    /// its program). HyperDownload is not opened this way: its page is the Downloads page.
++    @MainActor static func open(_ id: String) {
++        (NSApp.mainWindow?.windowController as? BrowserWindowController)?.navigate(to: BrowserTab.addonURL(id))
++    }
++
++    /// The names of the side-loaded add-ons seen by `local()`, for a tab's title.
++    nonisolated(unsafe) static var names: [String: String] = [:]
++
+     /// Whether `a` is a newer version than `b` ("0.2.0" > "0.1.9"; a leading "v" is ignored).
+     static func newer(_ a: String, than b: String) -> Bool {
+         func parts(_ s: String) -> [Int] { s.trimmingCharacters(in: CharacterSet(charactersIn: "v")).split(separator: ".").map { Int($0.prefix { $0.isNumber }) ?? 0 } }
+@@ -77,7 +120,8 @@ enum Addons {
+     }
+ 
+     /// Downloads, checks and unpacks `info`, then makes it the version in use. Blocks.
+-    static func install(_ info: Info, progress: @escaping @Sendable (UInt64, UInt64) -> Void) throws {
++    /// `inUse`: the version it replaces is running (a tab shows it), so its files stay.
++    static func install(_ info: Info, inUse: @Sendable () -> Bool = { false }, progress: @escaping @Sendable (UInt64, UInt64) -> Void) throws {
+         guard let file = info.file, let url = URL(string: file.url) else {
+             throw FileOps.Failure(message: String(localized: "\(info.name) is not available for this Mac yet."))
+         }
+@@ -100,10 +144,13 @@ enum Addons {
+         unzip.waitUntilExit()
+         try? fm.removeItem(at: zip)
+         guard unzip.terminationStatus == 0 else { throw FileOps.Failure(message: String(localized: "\(info.name) could not be unpacked.")) }
+-        // the program: the add-on's own name, wherever the zip put it
++        // the program: the add-on's own name, at the top if it is there (an add-on that brings
++        // a runtime has other things of that name further in), else wherever the zip put it
+         let walker = fm.enumerator(at: target, includingPropertiesForKeys: nil)
+-        var program: String?
+-        while let u = walker?.nextObject() as? URL {
++        var isDir: ObjCBool = false
++        let top = target.appendingPathComponent(info.id).path
++        var program: String? = fm.isExecutableFile(atPath: top) && fm.fileExists(atPath: top, isDirectory: &isDir) && !isDir.boolValue ? info.id : nil
++        while program == nil, let u = walker?.nextObject() as? URL {
+             if u.lastPathComponent == info.id, fm.isExecutableFile(atPath: u.path) {
+                 // by path components of the resolved paths: the walker may give /private/var/… for /var/…
+                 let base = target.resolvingSymlinksInPath().pathComponents
+@@ -116,8 +163,14 @@ enum Addons {
+         try record.write(to: dir.appendingPathComponent("installed.json"), options: .atomic)
+         // HyperDownload: its host settings and the browsers' manifests point at the new program
+         if info.id == HyperDownload.id { HyperDownload.registerBrowserHost() }
+-        // older versions go once the new one is in use
+-        for old in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where old != info.version && old != "installed.json" {
++        // a side-loaded add-on's description of itself comes with each version
++        let about = target.appendingPathComponent("addon.json")
++        if let data = try? Data(contentsOf: about), (try? JSONDecoder().decode(Info.self, from: data))?.id == info.id {
++            try? data.write(to: dir.appendingPathComponent("addon.json"), options: .atomic)
++        }
++        // older versions go once the new one is in use, unless one is running right now
++        if inUse() { return }
++        for old in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where old != info.version && old != "installed.json" && old != "addon.json" {
+             try? fm.removeItem(at: dir.appendingPathComponent(old))
+         }
+     }
+diff --git a/macos/Sources/RustyFiles/AddonsPage.swift b/macos/Sources/RustyFiles/AddonsPage.swift
+index d8f39e4..d100fce 100644
+--- a/macos/Sources/RustyFiles/AddonsPage.swift
++++ b/macos/Sources/RustyFiles/AddonsPage.swift
+@@ -9,6 +9,21 @@ enum AddonsPage {
+     private static var reading = false
+     private static var busy: String?
+     private static var problem: String?
++    private static var installing: Set<String> = []
++
++    /// Side-loaded add-ons follow their own lists by themselves: looked at when rustyfiles
++    /// starts and every half hour. A version other than the one in use is installed (its
++    /// SHA-256 checked as ever) and starts with the add-on's next tab; one with a tab open
++    /// waits for a later look.
++    static func followUpdates() {
++        Task.detached(priority: .utility) {
++            let found = Addons.updates(for: Addons.local())
++            await MainActor.run {
++                for info in found where info.file != nil && Addons.installed(info.id)?.version != info.version
++                    && !AddonPageView.isLive(info.id) && !installing.contains(info.id) { install(info) }
++            }
++        }
++    }
+ 
+     private static func changed() {
+         NotificationCenter.default.post(name: .rfSettingsChanged, object: nil, userInfo: ["key": "addons"])
+@@ -31,12 +46,15 @@ enum AddonsPage {
+     }
+ 
+     private static func install(_ info: Addons.Info) {
++        installing.insert(info.id)
+         busy = String(localized: "Installing \(info.name)…")
+         changed()
+         let card = StatusCenter.shared.add(title: String(localized: "Installing \(info.name)"), folder: nil, cancel: nil)
+         Task.detached(priority: .userInitiated) {
+-            let result = Result { try Addons.install(info) { done, total in DispatchQueue.main.async { MainActor.assumeIsolated { card.update(done: done, total: total) } } } }
++            let inUse: @Sendable () -> Bool = { DispatchQueue.main.sync { MainActor.assumeIsolated { AddonPageView.isLive(info.id) } } }
++            let result = Result { try Addons.install(info, inUse: inUse) { done, total in DispatchQueue.main.async { MainActor.assumeIsolated { card.update(done: done, total: total) } } } }
+             await MainActor.run {
++                installing.remove(info.id)
+                 busy = nil
+                 switch result {
+                 case .success: card.succeed(); problem = nil
+@@ -56,15 +74,18 @@ enum AddonsPage {
+             icon: "puzzle", control: .buttons([(String(localized: "Look again"), { listed = nil; problem = nil; read() })])))
+         if let problem { rows.append(.card(title: problem, detail: nil, icon: "triangle-alert", control: .none)) }
+         if let busy { rows.append(.card(title: busy, detail: nil, icon: "download", control: .none)) }
+-        for info in listed ?? [] {
++        // the catalog's add-ons, then the side-loaded ones it does not list (shown offline too)
++        let catalog = listed ?? []
++        for info in catalog + Addons.local().filter({ l in !catalog.contains { $0.id == l.id } }) {
+             let have = Addons.installed(info.id)
+             var buttons: [(String, () -> Void)] = []
+-            if info.file == nil {
++            if info.file == nil && have == nil {
+                 rows.append(.card(title: info.name, detail: String(localized: "Not available for the Mac yet."), icon: "download", control: .none))
+                 continue
+             }
+             if let have {
+-                if Addons.newer(info.version, than: have.version) {
++                if info.id != HyperDownload.id { buttons.append((String(localized: "Open"), { Addons.open(info.id) })) }
++                if info.file != nil, Addons.newer(info.version, than: have.version) {
+                     buttons.append((String(localized: "Update to \(info.version)"), { install(info) }))
+                 }
+                 buttons.append((String(localized: "Remove"), {
+@@ -80,7 +101,7 @@ enum AddonsPage {
+                 title: info.name,
+                 detail: "\(state) · \(info.license)" + (info.id == HyperDownload.id
+                     ? " · " + String(localized: "Downloads with many connections, resumes where it stopped, torrents and magnet links. \"Download from a link…\" in a folder's menu.") : ""),
+-                icon: "download", control: .buttons(buttons)))
++                icon: info.file == nil ? "puzzle" : "download", control: .buttons(buttons)))
+         }
+         // HyperDownload's downloads (the Windows app's Downloads page, in short)
+         let history = DownloadsHistory.all
+diff --git a/macos/Sources/RustyFiles/AppDelegate.swift b/macos/Sources/RustyFiles/AppDelegate.swift
+index 0b4f5ec..0ca1277 100644
+--- a/macos/Sources/RustyFiles/AppDelegate.swift
++++ b/macos/Sources/RustyFiles/AppDelegate.swift
+@@ -18,6 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
+         AppIcon.apply()
+         // HyperDownload's browser host follows the installed program (and a browser installed since)
+         if ProcessInfo.processInfo.environment["RF_SELFTEST"] == nil { DispatchQueue.global(qos: .utility).async { HyperDownload.registerBrowserHost() } }
++        // side-loaded add-ons follow their own lists (RF_NOFERRY: a development copy leaves them be)
++        if ProcessInfo.processInfo.environment["RF_SELFTEST"] == nil, ProcessInfo.processInfo.environment["RF_NOFERRY"] == nil {
++            AddonsPage.followUpdates()
++            Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { _ in MainActor.assumeIsolated { AddonsPage.followUpdates() } }
++        }
+         GlobalHotKey.apply()
+         Shortcuts.installMouseMonitor()
+         MountWatcher.start()
+diff --git a/macos/Sources/RustyFiles/BrowserWindowController.swift b/macos/Sources/RustyFiles/BrowserWindowController.swift
+index 0b6d2d8..daa5306 100644
+--- a/macos/Sources/RustyFiles/BrowserWindowController.swift
++++ b/macos/Sources/RustyFiles/BrowserWindowController.swift
+@@ -60,11 +60,23 @@ final class BrowserTab {
+     static let homeURL = URL(string: "rustyfiles:home")!
+     /// HyperDownload's page (Location::Downloads on Windows): what is downloading and what was.
+     static let downloadsURL = URL(string: "rustyfiles:downloads")!
++    /// A side-loaded add-on's page (rustyfiles:addon/<id>): what its program serves, in a tab.
++    static func addonURL(_ id: String) -> URL {
++        var c = URLComponents()
++        c.scheme = "rustyfiles"
++        c.path = "addon/" + id
++        return c.url!
++    }
++    var addonID: String? { Self.addonID(of: url) }
++    static func addonID(of url: URL) -> String? {
++        guard url.scheme == "rustyfiles", let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.path, path.hasPrefix("addon/") else { return nil }
++        return String(path.dropFirst(6))
++    }
+     var isSettings: Bool { url == Self.settingsURL }
+     var isHome: Bool { url == Self.homeURL }
+     var isDownloads: Bool { url == Self.downloadsURL }
+     /// A page of the app's own rather than a folder.
+-    var isPage: Bool { isSettings || isHome || isDownloads || diskRoot != nil }
++    var isPage: Bool { isSettings || isHome || isDownloads || diskRoot != nil || addonID != nil }
+     /// A tag's results (rustyfiles:tag/<name>): the files that have it, from anywhere.
+     var tagName: String? { TagStore.name(of: url) }
+     /// A Finder smart folder shown here (rustyfiles:smart/<file>).
+@@ -107,6 +119,7 @@ final class BrowserTab {
+         if isSettings { return TabInfo(title: String(localized: "Settings"), icon: "settings") }
+         if isHome { return TabInfo(title: String(localized: "Home"), icon: "house") }
+         if isDownloads { return TabInfo(title: "HyperDownload", icon: "download") }
++        if let id = addonID { return TabInfo(title: Addons.names[id] ?? id, icon: "puzzle") }
+         if let tag = tagName { return TabInfo(title: tag, icon: "tag") }
+         if let s = smartFolder { return TabInfo(title: s.deletingPathExtension().lastPathComponent, icon: "folder-search") }
+         if let s = searchSpec { return TabInfo(title: "“\(s.query)”", icon: "search") }
+@@ -390,6 +403,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSMen
+         window?.saveFrame(usingName: "rustyfiles.window")
+         window?.setFrameAutosaveName("")
+         tabs.forEach { $0.stopDiskScansInBothPanes() }
++        leftList.keepAddons([])
+         onClose?(self)
+     }
+ 
+@@ -647,6 +661,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSMen
+ 
+     private func refreshTabs() {
+         defer { AppDelegate.shared.saveSession() }
++        leftList.keepAddons(Set(tabs.compactMap(\.addonID)))
+         // tabs of folders with the same name each get the folder above that tells them apart
+         let hints = TabStripView.hints(tabs.map { $0.isPage || !$0.url.isFileURL ? nil : $0.url })
+         titleBar.strip.tabs = tabs.enumerated().map { i, t in
+@@ -696,6 +711,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSMen
+             l.showHome()
+         } else if t.isDownloads {
+             l.showDownloads()
++        } else if let id = t.addonID {
++            l.showAddon(id)
+         } else if let root = t.diskRoot {
+             t.disk = l.showDiskUsage(root, scan: t.disk) { [weak t] scan in t?.disk = scan }
+         } else if let folder = t.folder {
+@@ -780,7 +797,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSMen
+     /// This window for `RustyFiles --state` (StateAPI): its tabs, each one's folder and selection.
+     func scriptState() -> [String: Any] {
+         func pane(_ t: BrowserTab) -> (path: Any, kind: String, selection: [String]) {
+-            let kind = t.isHome ? "home" : t.isSettings ? "settings" : t.isDownloads ? "downloads" : t.diskRoot != nil ? "disk_usage" : t.searchSpec != nil ? "search"
++            let kind = t.isHome ? "home" : t.isSettings ? "settings" : t.isDownloads ? "downloads" : t.addonID != nil ? "addon" : t.diskRoot != nil ? "disk_usage" : t.searchSpec != nil ? "search"
+                 : t.tagName != nil ? "tag" : t.smartFolder != nil ? "smart_folder" : "folder"
+             let path: Any = t.searchSpec.map { $0.root.path } ?? (kind == "folder" && t.url.isFileURL ? t.url.path as Any : NSNull())
+             var sel: [String] = []
+@@ -1002,7 +1019,14 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSMen
+                 if !tabs[0].isHome || tabs[0].right != nil {
+                     closedTabs.append(tabs[0].url)
+                     if tabs[0].right != nil { toggleDualPane(nil) }
+-                    navigate(to: BrowserTab.homeURL)
++                    if tabs[0].addonID != nil {
++                        // closing an add-on's tab does end it: the tab itself goes Home
++                        tabs[0].url = BrowserTab.homeURL
++                        load(tabs[0])
++                        refreshTabs()
++                    } else {
++                        navigate(to: BrowserTab.homeURL)
++                    }
+                 }
+                 return
+             }
+@@ -1056,6 +1080,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSMen
+             if let i = tabs.firstIndex(where: { $0.url == url && $0.right == nil }) { return activate(i) }
+             return openTab(url, activate: true)
+         }
++        // an add-on's page always has a tab of its own, and one tab only (its program runs once)
++        if BrowserTab.addonID(of: url) != nil {
++            if let i = tabs.firstIndex(where: { $0.url == url }) { return activate(i) }
++            leftList.addonFolder = tab.url.isFileURL ? tab.url : nil
++            return openTab(url, activate: true)
++        }
++        // and it stays that page until its tab is closed: going elsewhere from it opens a tab,
++        // so a click in the sidebar never ends a clean-up or a task half way
++        if tab.addonID != nil { return openTab(url, activate: true) }
+         saveTabState()
+         tab.back.append(tab.url)
+         tab.forward.removeAll()
+@@ -1438,13 +1471,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSMen
+         if dual && AppSettings.dualPanePaths { root.needsLayout = true }
+         navBar.back.isEnabled = !tab.back.isEmpty
+         navBar.forward.isEnabled = !tab.forward.isEmpty
+-        navBar.up.isEnabled = !tab.isHome && (tab.isSettings || tab.isDownloads || tab.tagName != nil || tab.smartFolder != nil || tab.searchSpec != nil || tab.diskRoot != nil || tab.url.path != "/")
++        navBar.up.isEnabled = !tab.isHome && (tab.isSettings || tab.isDownloads || tab.addonID != nil || tab.tagName != nil || tab.smartFolder != nil || tab.searchSpec != nil || tab.diskRoot != nil || tab.url.path != "/")
+         if tab.isSettings {
+             navBar.omnibar.breadcrumb.segments = [BreadcrumbView.Segment(title: String(localized: "Settings"), url: BrowserTab.settingsURL)]
+         } else if tab.isHome {
+             navBar.omnibar.breadcrumb.segments = [BreadcrumbView.Segment(title: String(localized: "Home"), url: BrowserTab.homeURL)]
+         } else if tab.isDownloads {
+             navBar.omnibar.breadcrumb.segments = [BreadcrumbView.Segment(title: "HyperDownload", url: BrowserTab.downloadsURL)]
++        } else if tab.addonID != nil {
++            navBar.omnibar.breadcrumb.segments = [BreadcrumbView.Segment(title: tab.info.title, url: tab.url)]
+         } else if let tag = tab.tagName {
+             navBar.omnibar.breadcrumb.segments = [BreadcrumbView.Segment(title: String(localized: "Tags"), url: BrowserTab.homeURL), BreadcrumbView.Segment(title: tag, url: tab.url)]
+         } else if let s = tab.smartFolder {
+@@ -1525,7 +1560,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSMen
+ 
+     func goUp(_ sender: Any?, alwaysSelecting: Bool) {
+         // Settings goes up to Home, as on Windows
+-        if tab.isSettings || tab.isDownloads { return goHome(sender) }
++        if tab.isSettings || tab.isDownloads || tab.addonID != nil { return goHome(sender) }
+         if tab.isHome { return }
+         if tab.tagName != nil { return goHome(sender) }
+         if let s = tab.smartFolder { return navigate(to: s.deletingLastPathComponent(), selecting: s.lastPathComponent) }
+diff --git a/macos/Sources/RustyFiles/FileListController.swift b/macos/Sources/RustyFiles/FileListController.swift
+index 766eed7..996e740 100644
+--- a/macos/Sources/RustyFiles/FileListController.swift
++++ b/macos/Sources/RustyFiles/FileListController.swift
+@@ -66,8 +66,12 @@ final class FileListController: NSObject, NSTableViewDataSource, NSTableViewDele
+     private var diskView: DiskUsageView?
+     /// HyperDownload's page.
+     private var downloadsView: DownloadsPageView?
++    /// Side-loaded add-ons' pages by id: each keeps its program running until no tab shows it.
++    private var addonViews: [String: AddonPageView] = [:]
++    /// The folder the next add-on's program starts in: the one its tab was opened from.
++    var addonFolder: URL?
+     /// A page of the app's own (Settings, Home, Disk usage, HyperDownload) fills the card.
+-    private var pageShown: Bool { [settingsView as NSView?, homeView, diskView, downloadsView].contains { $0.map { !$0.isHidden } ?? false } }
++    private var pageShown: Bool { ([settingsView as NSView?, homeView, diskView, downloadsView] + addonViews.values.map { $0 as NSView? }).contains { $0.map { !$0.isHidden } ?? false } }
+     private let message = NSTextField(wrappingLabelWithString: "")
+     /// A search with nothing found yet: a turning wheel under "Searching…" in the empty list.
+     private let searchSpinner: NSProgressIndicator = {
+@@ -503,6 +507,7 @@ final class FileListController: NSObject, NSTableViewDataSource, NSTableViewDele
+         homeView?.frame = card.bounds
+         diskView?.frame = card.bounds
+         downloadsView?.frame = card.bounds
++        addonViews.values.forEach { $0.frame = card.bounds }
+ 
+         defer { placeListLens(animated: false) }
+         let gutter = Metrics.gutter(listWidth: b.width)
+@@ -720,6 +725,8 @@ final class FileListController: NSObject, NSTableViewDataSource, NSTableViewDele
+ 
+     /// Everything the file browser shows, hidden while a full-card page (Settings, Home, Disk usage) is up.
+     private func hideBrowserViews() {
++        // every page comes here on its way up: the add-on page it replaces goes with the folder
++        addonViews.values.forEach { $0.isHidden = true }
+         ([commandBar, header, scroll, tileScroll, status, message, privacyButton] as [NSView]
+             + millerLeft + [millerNext, millerDivider]).forEach { $0.isHidden = true }
+     }
+@@ -796,6 +803,38 @@ final class FileListController: NSObject, NSTableViewDataSource, NSTableViewDele
+         selectionChanged()
+     }
+ 
++    /// A side-loaded add-on's page fills the card, as Settings does.
++    func showAddon(_ id: String) {
++        setLoadingHold(false)
++        selectFirstIn = nil
++        displayedFolder = nil
++        url = nil
++        archive = nil
++        settingsView?.isHidden = true
++        homeView?.isHidden = true
++        diskView?.isHidden = true
++        downloadsView?.isHidden = true
++        hideBrowserViews()
++        let v = addonViews[id] ?? AddonPageView(id: id, folder: addonFolder)
++        if addonViews[id] == nil {
++            addonViews[id] = v
++            card.addSubview(v)
++        }
++        v.frame = card.bounds
++        v.isHidden = false
++        hideSidePanes()
++        selectionChanged()
++    }
++
++    /// Stops the add-ons no tab shows any more (`open`: the ones that still have a tab).
++    func keepAddons(_ open: Set<String>) {
++        for (id, v) in addonViews where !open.contains(id) {
++            v.stop()
++            v.removeFromSuperview()
++            addonViews[id] = nil
++        }
++    }
++
+     /// The disk usage page for `root` fills the card; returns the walk (the tab keeps it).
+     func showDiskUsage(_ root: URL, scan: DiskScan?, onRescan: @escaping (DiskScan) -> Void) -> DiskScan {
+         setLoadingHold(false)
+@@ -828,7 +867,7 @@ final class FileListController: NSObject, NSTableViewDataSource, NSTableViewDele
+     var onDiskUsage: ((URL) -> Void)?
+ 
+     private func hideSettings() {
+-        let pages = [settingsView as NSView?, homeView as NSView?, diskView as NSView?, downloadsView as NSView?].compactMap { $0 }.filter { !$0.isHidden }
++        let pages = ([settingsView as NSView?, homeView as NSView?, diskView as NSView?, downloadsView as NSView?] + addonViews.values.map { $0 as NSView? }).compactMap { $0 }.filter { !$0.isHidden }
+         guard !pages.isEmpty else { return }
+         pages.forEach { $0.isHidden = true }
+         commandBar.isHidden = false
+diff --git a/macos/Sources/RustyFiles/SelfTest.swift b/macos/Sources/RustyFiles/SelfTest.swift
+index 45722de..23a2ccb 100644
+--- a/macos/Sources/RustyFiles/SelfTest.swift
++++ b/macos/Sources/RustyFiles/SelfTest.swift
+@@ -1,4 +1,5 @@
+ import AppKit
++import CryptoKit
+ 
+ /// Development aid (RF_SELFTEST): the file operation engine and its undo, run for real in a
+ /// scratch folder, each step checked; prints PASS or FAIL lines and quits.
+@@ -27,6 +28,47 @@ enum SelfTest {
+         try? "hello".write(to: a.appendingPathComponent("folder/inner/note.txt"), atomically: true, encoding: .utf8)
+         let um = FileUndo.shared.manager
+ 
++        // side-loaded add-ons: a folder with addon.json and installed.json is listed, by its own name only
++        let addonsRoot = root.appendingPathComponent("addons")
++        setenv("RF_ADDONS_ROOT", addonsRoot.path, 1)
++        for (folder, id) in [("demo", "demo"), ("liar", "demo")] {
++            let dir = addonsRoot.appendingPathComponent(folder)
++            try? fm.createDirectory(at: dir.appendingPathComponent("1.0.0"), withIntermediateDirectories: true)
++            fm.createFile(atPath: dir.appendingPathComponent("1.0.0/\(folder)").path, contents: Data("#!/bin/sh\n".utf8), attributes: [.posixPermissions: 0o755])
++            try? Data(#"{"version":"1.0.0","program":"\#(folder)"}"#.utf8).write(to: dir.appendingPathComponent("installed.json"))
++            try? Data(#"{"id":"\#(id)","name":"Demo","version":"1.0.0","license":"MIT","source":"https://example.com"}"#.utf8).write(to: dir.appendingPathComponent("addon.json"))
++        }
++        check(Addons.local().map(\.id) == ["demo"], "a side-loaded add-on is listed only under its folder's own name")
++        check(Addons.installed("demo")?.program.lastPathComponent == "demo", "a side-loaded add-on's program is found")
++        check(Sessions.url(Sessions.string(BrowserTab.addonURL("my add-on"))).flatMap(BrowserTab.addonID) == "my add-on", "an add-on's tab comes back from a saved session")
++        // its own list offers another version: installed from there, with its files in order
++        let feed = root.appendingPathComponent("feed")
++        let pack = feed.appendingPathComponent("pack")
++        try? fm.createDirectory(at: pack.appendingPathComponent("lib/demo"), withIntermediateDirectories: true)
++        fm.createFile(atPath: pack.appendingPathComponent("demo").path, contents: Data("#!/bin/sh\n".utf8), attributes: [.posixPermissions: 0o755])
++        let list = feed.appendingPathComponent("addons.json")
++        try? Data(#"{"id":"demo","name":"Demo 2","version":"2.0.0","license":"MIT","source":"https://example.com","update":"\#(list.absoluteString)"}"#.utf8).write(to: pack.appendingPathComponent("addon.json"))
++        let zip = feed.appendingPathComponent("demo.zip")
++        let ditto = Process()
++        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
++        ditto.arguments = ["-c", "-k", pack.path, zip.path]
++        try? ditto.run()
++        ditto.waitUntilExit()
++        let sum = ((try? Data(contentsOf: zip)).map { SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined() }) ?? ""
++        func publish(_ version: String) {
++            try? Data(#"{"addons":[{"id":"demo","name":"Demo","version":"\#(version)","license":"MIT","source":"https://example.com","files":{"\#(Addons.platform)":{"url":"\#(zip.absoluteString)","sha256":"\#(sum)"}}},{"id":"other","name":"Other","version":"9","license":"MIT","source":"https://example.com"}]}"#.utf8).write(to: list)
++        }
++        try? Data(#"{"id":"demo","name":"Demo","version":"1.0.0","license":"MIT","source":"https://example.com","update":"\#(list.absoluteString)"}"#.utf8).write(to: addonsRoot.appendingPathComponent("demo/addon.json"))
++        publish("../../escape")
++        check(Addons.updates(for: Addons.local()).isEmpty, "an add-on's own list cannot name a version that is a path")
++        publish("2.0.0")
++        let offered = Addons.updates(for: Addons.local())
++        check(offered.map(\.id) == ["demo"] && offered.first?.file != nil, "an add-on's own list speaks for that add-on only")
++        if let update = offered.first { try? Addons.install(update) { _, _ in } }
++        check(Addons.installed("demo").map { $0.version == "2.0.0" && $0.program.path.hasSuffix("/2.0.0/demo") } == true, "an add-on updates to the version its own list names, the program at the top of it")
++        check(Addons.local().first?.name == "Demo 2", "an updated add-on keeps its description, the new version's")
++        unsetenv("RF_ADDONS_ROOT")
++
+         let sidebarOrder = AppSettings.defaultSidebarSectionOrder
+         check(AppSettings.normalizedSidebarSectionOrder([]) == sidebarOrder,
+               "a missing sidebar order keeps the original layout")
+diff --git a/macos/Sources/RustyFiles/Sidebar.swift b/macos/Sources/RustyFiles/Sidebar.swift
+index db1a9c0..8155ea5 100644
+--- a/macos/Sources/RustyFiles/Sidebar.swift
++++ b/macos/Sources/RustyFiles/Sidebar.swift
+@@ -6,7 +6,7 @@ import AppKit
+ /// background of its own: the window's glass shows.
+ @MainActor
+ final class SidebarView: FlippedView {
+-    enum Kind { case home, place, pinned, cloud, drive, tag, tree, downloads, trash, settings, header }
++    enum Kind { case home, place, pinned, cloud, drive, tag, tree, downloads, addon, trash, settings, header }
+ 
+     struct Item {
+         let kind: Kind
+@@ -273,6 +273,10 @@ final class SidebarView: FlippedView {
+         if HyperDownload.isInstalled {
+             items.append(Item(kind: .downloads, title: "HyperDownload", icon: "download", url: BrowserTab.downloadsURL))
+         }
++        // side-loaded add-ons that are installed: each one's page, in a tab of its own
++        for info in Addons.local() where Addons.installed(info.id) != nil {
++            items.append(Item(kind: .addon, title: info.name, icon: "puzzle", url: BrowserTab.addonURL(info.id)))
++        }
+         items.append(Item(kind: .trash, title: String(localized: "Trash"), icon: "trash", url: fm.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")))
+         list.items = items
+         needsLayout = true
+@@ -315,7 +319,9 @@ final class SidebarView: FlippedView {
+         lens.move(to: list.selectedRect ?? .zero, animated: animated && !inLiveResize)
+     }
+ 
+-    func clicked(_ item: Item) { onSelect?(item) }
++    func clicked(_ item: Item) {
++        onSelect?(item)
++    }
+ 
+     /// File URLs compared in their standard form; other places (Settings) as they are.
+     /// Standardizing stats the path on disk, so each call on a network share is a
+diff --git a/macos/build.sh b/macos/build.sh
+index 3ebcf73..265a7bd 100755
+--- a/macos/build.sh
++++ b/macos/build.sh
+@@ -59,13 +59,15 @@ cp "$ICNS" "$APP/Contents/Resources/AppIcon.icns"
+ # The Lucide icons the interface draws (the set the Windows app uses, from gpui-kit-assets).
+ # That crate belongs to the Windows workspace, not rf-mac, so a Mac that never built the
+ # workspace lacks it: cargo fetches it then (issue 760).
+-lucide() { ls -d "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/gpui-kit-assets-0.9.0/assets/icons 2>/dev/null | head -1 || true; }
++# (the version Cargo.lock names: a fixed one here went stale when the workspace moved to 1.0.0)
++KIT="gpui-kit-assets-$(sed -n '/^name = "gpui-kit-assets"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)"
++lucide() { ls -d "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/"$KIT"/assets/icons 2>/dev/null | head -1 || true; }
+ LUCIDE="$(lucide)"
+ if [ -z "$LUCIDE" ]; then
+     echo "fetching gpui-kit-assets (the icons) with cargo..."
+     cargo fetch --locked --manifest-path Cargo.toml --target "$(rustc -vV | sed -n 's/^host: //p')"
+     LUCIDE="$(lucide)"
+-    [ -n "$LUCIDE" ] || { echo "gpui-kit-assets-0.9.0 is not in cargo's registry; run: cargo fetch" >&2; exit 1; }
++    [ -n "$LUCIDE" ] || { echo "$KIT is not in cargo's registry; run: cargo fetch" >&2; exit 1; }
+ fi
+ mkdir -p "$APP/Contents/Resources/icons"
+ grep -v '^#' macos/icons.txt | while read -r name; do
