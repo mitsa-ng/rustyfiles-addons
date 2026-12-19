@@ -1,9 +1,9 @@
 diff --git a/macos/Sources/RustyFiles/AddonPage.swift b/macos/Sources/RustyFiles/AddonPage.swift
 new file mode 100644
-index 0000000..fb8d9b1
+index 0000000..12a5294
 --- /dev/null
 +++ b/macos/Sources/RustyFiles/AddonPage.swift
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,211 @@
 +import AppKit
 +import WebKit
 +
@@ -122,6 +122,14 @@ index 0000000..fb8d9b1
 +        let config = WKWebViewConfiguration()
 +        // the address (its port) is new every time, so nothing kept for it would be found again
 +        config.websiteDataStore = .nonPersistent()
++        // an add-on may bring a tab.css beside its program: the theme goes to <html
++        // data-host-theme> and the sheet into its page, so the page can take rustyfiles' colours
++        if let css = Addons.program(id).flatMap({ try? String(contentsOf: $0.deletingLastPathComponent().appendingPathComponent("tab.css"), encoding: .utf8) }),
++            let sheet = (try? JSONEncoder().encode(css)).flatMap({ String(data: $0, encoding: .utf8) }) {
++            let scripts = config.userContentController
++            scripts.addUserScript(WKUserScript(source: "document.documentElement.dataset.hostTheme = '\(AppSettings.theme.rawValue)'", injectionTime: .atDocumentStart, forMainFrameOnly: true))
++            scripts.addUserScript(WKUserScript(source: "const sheet = new CSSStyleSheet(); sheet.replaceSync(\(sheet)); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]", injectionTime: .atDocumentEnd, forMainFrameOnly: true))
++        }
 +        let w = WKWebView(frame: bounds, configuration: config)
 +        w.navigationDelegate = self
 +        w.uiDelegate = self

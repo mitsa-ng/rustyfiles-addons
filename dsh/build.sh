@@ -34,6 +34,8 @@ PATH="$cache/$name/bin:/usr/bin:/bin" npm_config_userconfig=/dev/null \
     "$cache/$name/bin/npm" install --prefix "$out/app" --no-audit --no-fund --omit=dev "@deepseek-ai/dsh@${version%-r*}"
 cp "$here/dsh" "$out/dsh"
 chmod +x "$out/dsh"
+# the host's colours for dsh's page (rustyfiles puts a tab.css it finds here into the page)
+cp "$here/tab.css" "$out/tab.css"
 sed "s/\"version\": *\"[^\"]*\"/\"version\": \"$version\"/" "$here/addon.json" > "$out/addon.json"
 "$out/node/bin/node" "$out/app/node_modules/@deepseek-ai/dsh/lib/bin.js" --version >/dev/null \
     || { echo "the bundled dsh does not start" >&2; exit 1; }

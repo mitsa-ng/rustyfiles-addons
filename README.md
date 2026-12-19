@@ -32,7 +32,8 @@ Make a folder named after the add-on in
 An add-on is a program of its own, never code loaded into rustyfiles. rustyfiles starts it
 with `--serve --theme <system|light|dark|black> --lang <code>` in the folder the tab was
 opened from; it serves its page on 127.0.0.1, prints the page's address on stdout and ends
-when its stdin closes.
+when its stdin closes. A `tab.css` beside the program is put into the page by rustyfiles,
+with the theme in `<html data-host-theme>`: that is how DSH takes rustyfiles' colours.
 
 ## Building here
 

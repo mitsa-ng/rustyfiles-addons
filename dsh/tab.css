@@ -1,0 +1,65 @@
+/* rustyfiles puts this sheet into the add-on's page (a tab.css beside the program), with the
+   host's theme in <html data-host-theme>: its palette (light, dark and black, value for value
+   from rustyfiles' theme.rs) over dsh's own tokens, so the tab reads as a page of the host.
+   dsh keeps its own choice of light or dark; black applies when dsh is dark. */
+
+html[data-host-theme] body {
+  --host-accent: color-mix(in srgb, AccentColor 75%, black);
+  --host-on-accent: #ffffff;
+  --dsw-alias-bg-base: #ffffff;
+  --dsw-specific-sidebar-fill: #f3f3f3;
+  --dsw-specific-input-major: #f9f9f9;
+  --dsw-alias-bg-layer-1: #f9f9f9;
+  --dsw-alias-bg-layer-2: #f3f3f3;
+  --dsw-alias-bg-layer-3: #ebebeb;
+  --dsw-alias-border-l1: rgb(0 0 0 / 11%);
+  --dsw-alias-border-l2: rgb(0 0 0 / 16%);
+  --dsw-alias-border-l3: rgb(0 0 0 / 22%);
+  --dsw-alias-label-primary: #1a1a1a;
+  --dsw-alias-label-secondary: #525252;
+  --dsw-alias-label-tertiary: #737373;
+}
+
+html[data-host-theme] body[data-ds-dark-theme] {
+  --host-accent: color-mix(in srgb, AccentColor 55%, white);
+  --host-on-accent: #1a1a1a;
+  --dsw-alias-bg-base: #1e1e1e;
+  --dsw-specific-sidebar-fill: #202020;
+  --dsw-specific-input-major: #2c2c2c;
+  --dsw-alias-bg-layer-1: #2c2c2c;
+  --dsw-alias-bg-layer-2: #343434;
+  --dsw-alias-bg-layer-3: #3a3a3a;
+  --dsw-alias-border-l1: rgb(255 255 255 / 8%);
+  --dsw-alias-border-l2: rgb(255 255 255 / 12%);
+  --dsw-alias-border-l3: rgb(255 255 255 / 16%);
+  --dsw-alias-label-primary: #f1f1f1;
+  --dsw-alias-label-secondary: #bbbbbb;
+  --dsw-alias-label-tertiary: #8c8c8c;
+}
+
+html[data-host-theme='black'] body[data-ds-dark-theme] {
+  --dsw-alias-bg-base: #000000;
+  --dsw-specific-sidebar-fill: #000000;
+  --dsw-specific-input-major: #0a0a0a;
+  --dsw-alias-bg-layer-1: #0a0a0a;
+  --dsw-alias-bg-layer-2: #141414;
+  --dsw-alias-bg-layer-3: #1f1f1f;
+  --dsw-alias-border-l1: rgb(255 255 255 / 14%);
+  --dsw-alias-border-l2: rgb(255 255 255 / 18%);
+  --dsw-alias-border-l3: rgb(255 255 255 / 22%);
+  --dsw-alias-label-primary: #ffffff;
+  --dsw-alias-label-secondary: #b8b8b8;
+  --dsw-alias-label-tertiary: #808080;
+}
+
+html[data-host-theme] body,
+html[data-host-theme] body[data-ds-dark-theme] {
+  --dsw-alias-brand-primary: var(--host-accent);
+  --dsw-alias-brand-text: var(--host-accent);
+  --dsw-alias-button-primary-fill: var(--host-accent);
+  --dsw-alias-button-info-fill: var(--host-accent);
+  --dsw-alias-button-primary-hover: color-mix(in srgb, var(--host-accent) 86%, var(--dsw-alias-label-primary));
+  --dsw-alias-brand-primary-invert: var(--host-on-accent);
+  --dsw-alias-label-primary-inverted: var(--host-on-accent);
+  background-color: var(--dsw-alias-bg-base);
+}
