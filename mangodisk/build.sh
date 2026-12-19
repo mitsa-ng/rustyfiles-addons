@@ -27,6 +27,10 @@ if [ -n "$exe" ]; then
     cargo build -p mangodisk-privileged --release
     mkdir -p src-tauri/resources/privileged
     cp target/release/MangoDiskPrivileged.exe src-tauri/resources/privileged/MangoDiskPrivileged.exe
+    # The same for the Explorer menu's package: upstream's build wants a command that signs
+    # it. This one signs nothing, so Windows will not register the package and the Explorer
+    # menu (off unless the user asks for it) says so instead of appearing.
+    export MANGODISK_EXPLORER_SIGN_COMMAND='["cmd","/c","rem","{file}"]'
 fi
 # upstream's build:frontend also enforces chunk size budgets that drift by toolchain
 pnpm tauri build --no-bundle --config '{"build":{"beforeBuildCommand":"pnpm exec vite build"},"identifier":"app.mangodisk.rustyfiles"}'

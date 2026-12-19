@@ -42,7 +42,7 @@ modules="$out/app/node_modules"
 "$cache/$name/bin/node" -e '
 const { createHash } = require("node:crypto");
 const lock = require(process.argv[1] + "/.package-lock.json");
-const own = /^node_modules\/@deepseek-ai\/(?![^/]*-(darwin|linux|win32)-(arm64|x64)(\/|$))/;
+const own = /^node_modules\/@deepseek-ai\/(?![^/]*-(darwin|linux|win32)-(arm64|x64)(-[a-z0-9]+)?(\/|$))/;
 const kept = Object.entries(lock.packages).filter(([path]) => !own.test(path)).map(([path, p]) => `${path}@${p.version} ${p.integrity || ""}`).sort();
 process.stdout.write(createHash("sha256").update(process.argv[2] + "\n" + kept.join("\n")).digest("hex").slice(0, 12));
 ' "$modules" "$name" > "$here/payload-base.id"
@@ -53,7 +53,7 @@ done
 for entry in "$modules/@deepseek-ai"/*; do
     # only the packages that are nothing but a native program for one system: one that
     # imports dsh's own packages would not find them from the base
-    case "$(basename "$entry")" in *-darwin-arm64 | *-darwin-x64 | *-linux-arm64 | *-linux-x64 | *-win32-arm64 | *-win32-x64)
+    case "$(basename "$entry")" in *-darwin-arm64 | *-darwin-x64 | *-linux-arm64 | *-linux-x64 | *-linux-arm64-* | *-linux-x64-* | *-win32-arm64 | *-win32-x64)
         mv "$entry" "$base/node_modules/@deepseek-ai/" ;;
     esac
 done
