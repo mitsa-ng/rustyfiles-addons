@@ -1322,10 +1322,10 @@ index f00691d..9aaabe5 100644
  png = "0.18"
 diff --git a/crates/rf-app/src/addon_page.rs b/crates/rf-app/src/addon_page.rs
 new file mode 100644
-index 0000000..c6c3180
+index 0000000..eca3beb
 --- /dev/null
 +++ b/crates/rf-app/src/addon_page.rs
-@@ -0,0 +1,670 @@
+@@ -0,0 +1,842 @@
 +//! A side-loaded add-on's page in a tab (`Location::Addon`, `rustyfiles:addon/<id>`). The add-on stays a separate program: it is
 +//! started with `--serve --theme <theme> --lang <code>` in the folder its tab was opened from, serves its page on this machine
 +//! only and prints the page's address (`http://127.0.0.1:<port>/…`) on a line of its output; the tab shows that address in a web
@@ -1366,7 +1366,7 @@ index 0000000..c6c3180
 +    run: std::sync::Arc<parking_lot::Mutex<Handoff>>,
 +    /// The add-on's `tab.css`, put into its page.
 +    css: Option<String>,
-+    web: Option<wry::WebView>,
++    web: Option<Web>,
 +    /// The window the web view is a child of (a tab can go to another window).
 +    host: Option<AnyWindowHandle>,
 +    /// Where the web view was put last (physical pixels) and whether it is shown: set only when they change.
@@ -1443,10 +1443,12 @@ index 0000000..c6c3180
 +                let gone = this.update(cx, |pg, cx| {
 +                    match said {
 +                        Said::Failed(why) => pg.fail(why, cx),
-+                        Said::Address(url, css) => {
++                        // (only while it is starting: one that arrives after the time ran out stays failed)
++                        Said::Address(url, css) if matches!(pg.stage, Stage::Starting) => {
 +                            pg.css = css;
 +                            pg.stage = Stage::Shown(url);
 +                        }
++                        Said::Address(..) => {}
 +                        Said::Ended => pg.fail(t!("{name} stopped.").replace("{name}", &name), cx),
 +                    }
 +                    cx.notify();
@@ -1565,6 +1567,12 @@ index 0000000..c6c3180
 +            return;
 +        }
 +        let Some(w) = &self.web else { return };
++        #[cfg(windows)]
++        if let Some(e) = w.failed() {
++            let why = t!("The page could not be shown: {why}").replace("{why}", &e);
++            self.fail(why, cx);
++            return;
++        }
 +        if self.placed != Some(r) {
 +            let _ = w.set_bounds(rect);
 +            self.placed = Some(r);
@@ -1676,7 +1684,9 @@ index 0000000..c6c3180
 +/// process).
 +fn launch(id: &str, folder: Option<PathBuf>, theme: &str, lang: &str, tx: futures::channel::mpsc::UnboundedSender<Said>) -> Result<u64, String> {
 +    let name = crate::addons::name(id);
-+    let program = crate::addons::program(id).ok_or_else(|| t!("{name} is not installed.").replace("{name}", &name))?;
++    // a side-loaded add-on only: `rustyfiles:addon/<a catalog add-on>` must not start that program in a way it does not know
++    let program = crate::addons::local().iter().any(|a| a.id == id).then(|| crate::addons::program(id)).flatten()
++        .ok_or_else(|| t!("{name} is not installed.").replace("{name}", &name))?;
 +    let mut cmd = std::process::Command::new(&program);
 +    cmd.args(["--serve", "--theme", theme, "--lang", lang])
 +        .stdin(std::process::Stdio::piped())
@@ -1748,7 +1758,9 @@ index 0000000..c6c3180
 +    while let Some(at) = text[from..].find(HEAD).map(|i| from + i) {
 +        let rest = &text[at + HEAD.len()..];
 +        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-+        if digits > 0 {
++        // the port, then the path, query or fragment or nothing: `:80@elsewhere` or `:8123.` is not this machine's page
++        let after = &rest[digits..];
++        if digits > 0 && matches!(after.chars().next(), Some('/' | '?' | '#') | Some(' ' | '\t' | '\r' | '\n')) {
 +            let len = rest.find(char::is_whitespace)?;
 +            return Some(&text[at..at + HEAD.len() + len]);
 +        }
@@ -1837,9 +1849,52 @@ index 0000000..c6c3180
 +
 +/// The web view for `url` over `rect` in `window`: the page and nothing else, keeping nothing on disk. `Ok(None)` when the window
 +/// cannot hold one (Wayland).
-+fn build(url: &str, css: Option<&str>, theme: &str, rect: wry::Rect, window: &Window) -> Result<Option<wry::WebView>, String> {
++fn build(url: &str, css: Option<&str>, theme: &str, rect: wry::Rect, window: &Window) -> Result<Option<Web>, String> {
++    #[cfg(windows)]
++    {
++        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
++        let Ok(RawWindowHandle::Win32(h)) = HasWindowHandle::window_handle(window).map(|h| h.as_raw()) else {
++            return Err("no window".into());
++        };
++        let (url, css, theme) = (url.to_string(), css.map(str::to_string), theme.to_string());
++        let parent = h.hwnd.get();
++        return Ok(Some(win_web::WinWeb::start(move || {
++            make(&url, css.as_deref(), &theme, rect, &win_web::Parent(parent)).map_err(|e| e.to_string())
++        })));
++    }
++    #[cfg(target_os = "linux")]
++    {
++        let Some(parent) = gtk_pump::x11_parent(window) else { return Ok(None) };
++        if !gtk_pump::ready() {
++            return Err("GTK could not be started".into());
++        }
++        make(url, css, theme, rect, &parent)
++    }
++    #[cfg(not(any(windows, target_os = "linux")))]
++    {
++        make(url, css, theme, rect, window)
++    }
++}
++
++/// On Windows the web view lives on a thread of its own (`win_web`); elsewhere it is wry's, on the interface thread.
++#[cfg(windows)]
++type Web = win_web::WinWeb;
++#[cfg(not(windows))]
++type Web = wry::WebView;
++
++/// The web view itself, as a child of `parent`.
++fn make(url: &str, css: Option<&str>, theme: &str, rect: wry::Rect, parent: &impl raw_window_handle::HasWindowHandle) -> Result<Option<wry::WebView>, String> {
 +    let home = url.to_string();
-+    let mut b = wry::WebViewBuilder::new()
++    // WebView2 writes its profile beside the program unless told otherwise, and an installed rustyfiles' folder cannot be
++    // written to: it goes with rustyfiles' other data that can be rebuilt (incognito keeps the page's own data out of it).
++    // (Windows only: on Linux a context made before GTK is started stops the app)
++    #[cfg(windows)]
++    let mut context = wry::WebContext::new(crate::settings::local_data_dir().map(|d| d.join("addon-webview")));
++    #[cfg(windows)]
++    let builder = wry::WebViewBuilder::new_with_web_context(&mut context);
++    #[cfg(not(windows))]
++    let builder = wry::WebViewBuilder::new();
++    let mut b = builder
 +        .with_url(url)
 +        .with_bounds(rect)
 +        // (the address, its port, is new every time: nothing kept for it would be found again)
@@ -1865,17 +1920,131 @@ index 0000000..c6c3180
 +            "(() => {{ const sheet = new CSSStyleSheet(); sheet.replaceSync({sheet}); const apply = () => {{ document.documentElement.dataset.hostTheme = {theme}; document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; }}; if (document.documentElement) apply(); else new MutationObserver((_, o) => {{ if (document.documentElement) {{ o.disconnect(); apply(); }} }}).observe(document, {{ childList: true }}); }})();"
 +        ));
 +    }
-+    #[cfg(target_os = "linux")]
-+    {
-+        let Some(parent) = gtk_pump::x11_parent(window) else { return Ok(None) };
-+        if !gtk_pump::ready() {
-+            return Err("GTK could not be started".into());
++    b.build_as_child(parent).map(Some).map_err(|e| e.to_string())
++}
++
++/// Windows: WebView2 is made and run on a thread of its own. Made on the interface thread, it waits for WebView2 by running
++/// Windows' messages there, and GPUI's own work then runs inside the call that made it, which GPUI cannot allow (it stopped the
++/// app). Its window is still a child of ours: it moves, clips and stacks with it. The interface thread only posts to it, never
++/// waits for it, so the two cannot hold each other up.
++#[cfg(windows)]
++mod win_web {
++    use std::sync::mpsc::{Receiver, Sender, channel};
++    use std::sync::{Arc, Mutex};
++
++    use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, Win32WindowHandle};
++    use windows::Win32::Foundation::{LPARAM, WPARAM};
++    use windows::Win32::System::Threading::GetCurrentThreadId;
++    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, TranslateMessage, WM_APP, WM_USER};
++
++    /// Our window as wry takes it, on the web view's thread.
++    pub struct Parent(pub isize);
++
++    impl HasWindowHandle for Parent {
++        fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
++            let hwnd = std::num::NonZeroIsize::new(self.0).ok_or(HandleError::Unavailable)?;
++            // SAFETY: the window is GPUI's and outlives the web view: its page ends the thread before the window goes
++            Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Win32(Win32WindowHandle::new(hwnd))) })
 +        }
-+        b.build_as_child(&parent).map(Some).map_err(|e| e.to_string())
 +    }
-+    #[cfg(not(target_os = "linux"))]
-+    {
-+        b.build_as_child(window).map(Some).map_err(|e| e.to_string())
++
++    enum Cmd {
++        Bounds(wry::Rect),
++        Visible(bool),
++    }
++
++    pub struct WinWeb {
++        tx: Sender<Cmd>,
++        thread: u32,
++        failed: Arc<Mutex<Option<String>>>,
++    }
++
++    impl WinWeb {
++        /// Starts the thread, which makes the web view with `make` and runs it until this is dropped.
++        pub fn start(make: impl FnOnce() -> Result<Option<wry::WebView>, String> + Send + 'static) -> WinWeb {
++            let (tx, rx) = channel::<Cmd>();
++            let (id_tx, id_rx) = channel::<u32>();
++            let failed = Arc::new(Mutex::new(None));
++            let report = failed.clone();
++            let _ = std::thread::Builder::new().name("addon-webview".into()).spawn(move || run(make, rx, id_tx, report));
++            // (the thread says its id before it makes anything: this wait is short and never on the web view)
++            let thread = id_rx.recv().unwrap_or(0);
++            WinWeb { tx, thread, failed }
++        }
++
++        pub fn set_bounds(&self, rect: wry::Rect) {
++            self.send(Cmd::Bounds(rect));
++        }
++
++        pub fn set_visible(&self, visible: bool) {
++            self.send(Cmd::Visible(visible));
++        }
++
++        /// Why the web view could not be made, once it is known.
++        pub fn failed(&self) -> Option<String> {
++            self.failed.lock().ok()?.clone()
++        }
++
++        fn send(&self, cmd: Cmd) {
++            if self.tx.send(cmd).is_ok() {
++                wake(self.thread);
++            }
++        }
++    }
++
++    impl Drop for WinWeb {
++        fn drop(&mut self) {
++            // (the channel closes with this: the thread sees it on waking, drops the web view and ends)
++            let (tx, _) = channel();
++            drop(std::mem::replace(&mut self.tx, tx));
++            wake(self.thread);
++        }
++    }
++
++    fn wake(thread: u32) {
++        // SAFETY: a message with no data to a thread of ours; a thread that has ended just does not get it
++        let _ = unsafe { PostThreadMessageW(thread, WM_APP + 0x41, WPARAM(0), LPARAM(0)) };
++    }
++
++    fn run(make: impl FnOnce() -> Result<Option<wry::WebView>, String>, rx: Receiver<Cmd>, id_tx: Sender<u32>, failed: Arc<Mutex<Option<String>>>) {
++        let mut msg = MSG::default();
++        // SAFETY: plain Win32 calls on this thread's own queue (the peek makes the queue, so a wake posted from now on arrives)
++        unsafe {
++            let _ = PeekMessageW(&mut msg, None, WM_USER, WM_USER, PM_NOREMOVE);
++            let _ = id_tx.send(GetCurrentThreadId());
++        }
++        let web = match make() {
++            Ok(Some(w)) => w,
++            Ok(None) => return,
++            Err(e) => {
++                if let Ok(mut f) = failed.lock() {
++                    *f = Some(e);
++                }
++                return;
++            }
++        };
++        loop {
++            loop {
++                match rx.try_recv() {
++                    Ok(Cmd::Bounds(r)) => {
++                        let _ = web.set_bounds(r);
++                    }
++                    Ok(Cmd::Visible(v)) => {
++                        let _ = web.set_visible(v);
++                    }
++                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
++                    Err(std::sync::mpsc::TryRecvError::Disconnected) => return,
++                }
++            }
++            // SAFETY: this thread's message loop; WebView2's own window messages are dispatched here
++            unsafe {
++                if !GetMessageW(&mut msg, None, 0, 0).as_bool() {
++                    return;
++                }
++                let _ = TranslateMessage(&msg);
++                DispatchMessageW(&msg);
++            }
++        }
 +    }
 +}
 +
@@ -1983,6 +2152,9 @@ index 0000000..c6c3180
 +        // no port, another host: not the page
 +        assert_eq!(address_in("http://127.0.0.1:/x \nhttp://localhost:80/ \nhttp://127.0.0.1:5000/ok\n"), Some("http://127.0.0.1:5000/ok"));
 +        assert_eq!(address_in("nothing here\n"), None);
++        // only this machine's page: no user part, nothing stuck to the port
++        assert_eq!(address_in("http://127.0.0.1:80@evil.example/x \n"), None);
++        assert_eq!(address_in("serving at http://127.0.0.1:8123. then http://127.0.0.1:8124/ \n"), Some("http://127.0.0.1:8124/"));
 +    }
 +
 +    #[test]
@@ -1997,7 +2169,7 @@ index 0000000..c6c3180
 +    }
 +}
 diff --git a/crates/rf-app/src/addons.rs b/crates/rf-app/src/addons.rs
-index c2907dc..a1993e0 100644
+index c2907dc..56f5332 100644
 --- a/crates/rf-app/src/addons.rs
 +++ b/crates/rf-app/src/addons.rs
 @@ -11,6 +11,10 @@
@@ -2057,7 +2229,7 @@ index c2907dc..a1993e0 100644
  }
  
  impl AddonInfo {
-@@ -325,15 +349,177 @@ fn move_addons(old: &Path, new: &Path) -> Vec<String> {
+@@ -325,15 +349,185 @@ fn move_addons(old: &Path, new: &Path) -> Vec<String> {
  pub(crate) fn valid_version(v: &str) -> bool {
      !v.is_empty()
          && v.len() <= 64
@@ -2156,14 +2328,22 @@ index c2907dc..a1993e0 100644
 +pub fn own_update(addon: &AddonInfo) -> Option<AddonInfo> {
 +    let from = addon.update.as_deref()?.trim();
 +    // (an https address or a file here: plain http could be changed on the way, and the list names what is installed)
-+    let bytes = if from.starts_with("https://") {
++    let remote = from.starts_with("https://");
++    let bytes = if remote {
 +        read_source(from).ok()?
 +    } else if from.starts_with("http://") {
 +        return None;
 +    } else {
 +        std::fs::read(file_url_path(from)).ok()?
 +    };
-+    own_entry(serde_json::from_slice(&bytes).ok()?, &addon.id)
++    let found = own_entry(serde_json::from_slice(&bytes).ok()?, &addon.id)?;
++    // a list on the network names downloads on the network only: not a local file, a device or a share (which would hand the
++    // user's sign-in to whoever runs it)
++    let fetchable = |f: &FileRef| f.url.starts_with("https://") && f.base.as_ref().is_none_or(|b| b.url.starts_with("https://"));
++    if remote && !found.files.values().all(fetchable) {
++        return None;
++    }
++    Some(found)
 +}
 +
 +/// The path of a `file:` URL (`file:///home/a/list.json`, `file:///C:/a/list.json`), or the text as it is.
@@ -2238,7 +2418,7 @@ index c2907dc..a1993e0 100644
  }
  
  /// Whether any add-on at all is installed (a folder with its `installed.json` in the add-ons' folder, or in the one they were kept
-@@ -699,7 +885,7 @@ fn download_within(body_limit: std::time::Duration, url: &str, to: &Path, total:
+@@ -699,7 +893,7 @@ fn download_within(body_limit: std::time::Duration, url: &str, to: &Path, total:
      let out = std::fs::File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
      let mut sink = Sink { out, hash: Sha256::new(), done: 0, progress };
      if !(url.starts_with("http://") || url.starts_with("https://")) {
@@ -2247,7 +2427,7 @@ index c2907dc..a1993e0 100644
          let mut buf = vec![0u8; 256 * 1024];
          loop {
              if cancelled() {
-@@ -738,57 +924,80 @@ fn download_within(body_limit: std::time::Duration, url: &str, to: &Path, total:
+@@ -738,57 +932,80 @@ fn download_within(body_limit: std::time::Duration, url: &str, to: &Path, total:
  /// Installs (or updates to) `info`'s version for this machine: download, SHA-256 check, unpack beside any older version, switch
  /// `installed.json`, remove the older versions. Blocking.
  pub fn install(info: &AddonInfo, progress: &dyn Fn(u64, u64), cancelled: &dyn Fn() -> bool) -> Result<Installed, String> {
@@ -2363,7 +2543,7 @@ index c2907dc..a1993e0 100644
      // an extension put ready before goes with the program's version (in the same folder, so the browser keeps it)
      if extension_version(&info.id).is_some()
          && info.extension.is_some()
-@@ -802,6 +1011,129 @@ pub fn install(info: &AddonInfo, progress: &dyn Fn(u64, u64), cancelled: &dyn Fn
+@@ -802,6 +1019,129 @@ pub fn install(info: &AddonInfo, progress: &dyn Fn(u64, u64), cancelled: &dyn Fn
      Ok(now)
  }
  
@@ -2493,7 +2673,7 @@ index c2907dc..a1993e0 100644
  /// Removes `id` (its folder; its own data elsewhere stays).
  pub fn remove(id: &str) -> Result<(), String> {
      let dir = dir_of(id).ok_or("no folder for add-ons")?;
-@@ -1050,7 +1382,7 @@ mod tests {
+@@ -1050,7 +1390,7 @@ mod tests {
              let zip = base.join(format!("ext-{version}.zip"));
              rf_archive::compress(&[src.join("manifest.json"), src.join("background.js")], &zip, rf_archive::Format::Zip, 5, &mut |_| {}, &|| false).unwrap();
              let bytes = std::fs::read(&zip).unwrap();
@@ -2502,7 +2682,7 @@ index c2907dc..a1993e0 100644
          };
          let dir = base.join("addon");
          let first = unpack_extension(&dir, &make("0.1.0"), &|| false).unwrap();
-@@ -1153,7 +1485,8 @@ mod tests {
+@@ -1153,7 +1493,8 @@ mod tests {
      fn a_list_is_read_and_the_machines_file_is_picked() {
          let m: Manifest = serde_json::from_str(
              r#"{"addons":[{"id":"hyperdownload","name":"HyperDownload","version":"0.1.0","license":"MIT","source":"https://github.com/gelenmedya/hyperdownload",
@@ -2512,7 +2692,7 @@ index c2907dc..a1993e0 100644
          )
          .unwrap();
          let a = &m.addons[0];
-@@ -1173,19 +1506,19 @@ mod tests {
+@@ -1173,19 +1514,19 @@ mod tests {
          // a zip with the program in it
          let src = tmp.join("src");
          std::fs::create_dir_all(&src).unwrap();
@@ -2537,7 +2717,7 @@ index c2907dc..a1993e0 100644
          // an update replaces it and the old version's folder goes
          info.version = "0.2.0".into();
          install(&info, &|_, _| {}, &|| false).unwrap();
-@@ -1196,6 +1529,104 @@ mod tests {
+@@ -1196,6 +1537,104 @@ mod tests {
          unsafe { std::env::remove_var("RUSTYFILES_CONFIG_DIR") };
          let _ = std::fs::remove_dir_all(&tmp);
      }
@@ -3032,7 +3212,7 @@ index 4d9dc20..1db7399 100644
          let err = install_in(&root, &info, &|| false).unwrap_err();
          assert!(err.contains("SHA-256"), "{err}");
 diff --git a/crates/rf-app/src/workspace.rs b/crates/rf-app/src/workspace.rs
-index 192d64c..d43d8a0 100644
+index 192d64c..b68edb2 100644
 --- a/crates/rf-app/src/workspace.rs
 +++ b/crates/rf-app/src/workspace.rs
 @@ -951,6 +951,10 @@ pub struct Workspace {
@@ -3104,7 +3284,26 @@ index 192d64c..d43d8a0 100644
              single_pane_once: false,
              hd_seen: crate::addons::CHANGES.load(std::sync::atomic::Ordering::Relaxed),
              last_session: Vec::new(),
-@@ -3649,13 +3674,17 @@ impl Workspace {
+@@ -2992,7 +3017,7 @@ impl Workspace {
+ 
+     /// Gives tab `ix` its second pane at `loc` (a tab of the last session that was split); `active`: that pane has the focus.
+     fn open_second_pane(&mut self, ix: usize, loc: Location, active: bool, window: &mut Window, cx: &mut Context<Self>) {
+-        if self.picker.is_some() || ix >= self.tabs.len() || self.tabs[ix].right.is_some() {
++        if self.picker.is_some() || ix >= self.tabs.len() || self.tabs[ix].right.is_some() || matches!(loc, Location::Addon(_)) {
+             return;
+         }
+         let view = self.new_view(loc, window, cx);
+@@ -3480,7 +3505,8 @@ impl Workspace {
+             self.tabs[ix].left.update(cx, |v, _| v.leave_split());
+         } else {
+             let loc = self.tabs[ix].left.read(cx).location().clone();
+-            if !dual_pane_allowed(self.picker.is_some(), matches!(loc, Location::Settings)) {
++            // (an add-on's page too: a second pane would start its program a second time)
++            if !dual_pane_allowed(self.picker.is_some(), matches!(loc, Location::Settings | Location::Addon(_))) {
+                 return; // Pickers and Settings stay single-pane (issues 281, 1005)
+             }
+             let view = self.new_view(loc, window, cx);
+@@ -3649,13 +3675,17 @@ impl Workspace {
          if self.tabs.len() <= 1 {
              // the window can stay, its tab going Home (issue 456); a Home tab stays as it is
              if cx.global::<crate::settings::Settings>().last_tab_close == crate::settings::LastTabClose::Home {
@@ -3123,7 +3322,7 @@ index 192d64c..d43d8a0 100644
              window.remove_window();
              return;
          }
-@@ -4606,6 +4635,18 @@ impl Workspace {
+@@ -4606,6 +4636,18 @@ impl Workspace {
      }
  
      fn navigate(&mut self, loc: Location, window: &mut Window, cx: &mut Context<Self>) {
@@ -3142,7 +3341,7 @@ index 192d64c..d43d8a0 100644
          if matches!(loc, Location::Settings) && let Some(ix) = self.settings_tab_elsewhere(cx) {
              self.activate(ix, window, cx);
              return;
-@@ -4795,6 +4836,15 @@ impl Workspace {
+@@ -4795,6 +4837,15 @@ impl Workspace {
      /// The preview pane shows documents in a window of the shell thread that this window owns. Destroying this window would wait
      /// for that thread to destroy it: the picker of an app's Open dialog hung on the screen with the PDF it previewed (issue 146).
      /// So the host is let go first, whenever this window is about to close.
@@ -3158,7 +3357,7 @@ index 192d64c..d43d8a0 100644
      pub(crate) fn release_preview_host(window: &Window) {
          if let Some(owner) = Self::hwnd(window) {
              // (without waiting for the shell thread: it may be the one that is busy, see `detach_from`)
-@@ -6791,6 +6841,7 @@ impl Workspace {
+@@ -6791,6 +6842,7 @@ impl Workspace {
              if self.tabs.len() <= 1 {
                  self.save_session(window, cx);
                  Self::release_preview_host(window);
@@ -3166,7 +3365,7 @@ index 192d64c..d43d8a0 100644
                  window.remove_window();
              } else {
                  self.release_tab(ix, window, cx);
-@@ -6829,6 +6880,7 @@ impl Workspace {
+@@ -6829,6 +6881,7 @@ impl Workspace {
                              // (set to Home it stayed open on Home, issue 1294)
                              this.save_session(window, cx);
                              Self::release_preview_host(window);
@@ -3174,7 +3373,7 @@ index 192d64c..d43d8a0 100644
                              window.remove_window();
                          } else {
                              this.release_tab(ix, window, cx);
-@@ -6888,6 +6940,7 @@ impl Workspace {
+@@ -6888,6 +6941,7 @@ impl Workspace {
                  .map(|l| match l {
                      Location::Path(p) => p.to_string_lossy().into_owned(),
                      Location::DiskUsage(p) => crate::disk_usage::title(p),
@@ -3182,7 +3381,7 @@ index 192d64c..d43d8a0 100644
                      other => crate::i18n::td(&other.title()),
                  })
                  .collect()
-@@ -7823,7 +7876,7 @@ impl Workspace {
+@@ -7823,7 +7877,7 @@ impl Workspace {
              }
              Location::DiskUsage(path) => vec![(crate::disk_usage::title(path), loc.clone())],
              // the tag's own name, as the tab says it ("Tag: Red"), not the bare word (a Discord report: the address bar said "Tag")
@@ -3191,7 +3390,7 @@ index 192d64c..d43d8a0 100644
              other => vec![(crate::i18n::td(&other.title()), other.clone())],
          };
          // Too long for the address box: hide leading segments after the drive behind "…"
-@@ -8546,6 +8599,23 @@ impl Workspace {
+@@ -8546,6 +8600,23 @@ impl Workspace {
              self.hd_seen = changes;
              self.hd_installed = crate::addons::installed(crate::hyperdownload::ID).is_some();
          }
@@ -3215,7 +3414,7 @@ index 192d64c..d43d8a0 100644
          let cur = self.active_tab().read(cx).location().clone();
          let places = self.places.read(cx);
          let pinned = places.pinned.clone();
-@@ -9189,6 +9259,16 @@ impl Workspace {
+@@ -9189,6 +9260,16 @@ impl Workspace {
          // HyperDownload and the Recycle Bin: at the bottom above Settings, in the list under the tags, or the Recycle Bin pinned
          // among folders (Settings › Appearance › Sidebar sections, PR 847)
          let mut bottom: Vec<AnyElement> = Vec::new();
@@ -3232,7 +3431,7 @@ index 192d64c..d43d8a0 100644
          // HyperDownload's page, when the add-on is installed (above the Recycle Bin)
          if bin_layout.hd_in_list || bin_layout.hd_at_bottom {
              let row = self.sidebar_item(
-@@ -11593,6 +11673,17 @@ impl Render for Workspace {
+@@ -11593,6 +11674,17 @@ impl Render for Workspace {
          let overlay_open = crate::prompt::current(window, cx).is_some() || crate::conflict_dialog::current(window, cx).is_some() || self.ops.read(cx).open || self.palette.is_some() || self.quick_jump.is_some() || self.bulk.is_some() || crate::organizer::is_open(window, cx) || crate::prop_chooser::is_open(window, cx) || crate::torrent_choice::is_open(window, cx);
          let covered = !pane_shown || overlay_open || self.quick_look.is_some();
          self.preview.update(cx, |pv, _| pv.set_occluded(covered));
@@ -3250,7 +3449,7 @@ index 192d64c..d43d8a0 100644
          // the window the shell engine's questions belong to (issue 187: they opened behind it)
          if window.is_window_active() {
              rf_win::fileops::set_dialog_owner(crate::look::window::hwnd_of(window));
-@@ -12582,7 +12673,7 @@ mod launch_tests {
+@@ -12582,7 +12674,7 @@ mod launch_tests {
              parsing: r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\?\usb#vid_04e8&pid_6860#r58n#{6ac27878-a6fa-4155-ba85-f98f491d4f33}".into(),
              name: "Galaxy S24".into(),
          };
@@ -3259,7 +3458,7 @@ index 192d64c..d43d8a0 100644
              assert_eq!(parse_launch(&super::session_text(&loc)).0, loc);
          }
          // places a session can't keep come back as Home
-@@ -13381,7 +13472,7 @@ mod picker_single_pane_tests {
+@@ -13381,7 +13473,7 @@ mod picker_single_pane_tests {
          assert!(super::should_reuse_tab(&folder, true));
          assert!(!super::should_reuse_tab(&Location::Home, false));
          assert!(!super::should_reuse_tab(&Location::Home, true));
