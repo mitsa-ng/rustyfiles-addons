@@ -49,6 +49,58 @@ index 0000000..7e34286
 +  plugins: internals.plugins,
 +  os: window.__TAURI_OS_PLUGIN_INTERNALS__,
 +});
+diff --git a/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete.rs b/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete.rs
+index bff4ccd..939eac7 100644
+--- a/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete.rs
++++ b/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete.rs
+@@ -126,7 +126,23 @@ pub(crate) fn prepare_path_for_permanent_delete(
+     })
+ }
+ 
++/// Whether `path` is inside rustyfiles' add-ons (`…/rustyfiles/addons/…` on a Mac, `…/rustyfiles-addons/…` on Windows and
++/// Linux): what this copy of MangoDisk runs from, among others. A clean-up that took a runtime from there (a large file, a
++/// duplicate) broke the add-on, and the add-on is removed from rustyfiles as a whole instead.
++pub(crate) fn is_rustyfiles_addon_file(path: &Path) -> bool {
++    // (either separator: a Windows path is one name to Unix's own parser)
++    let text = path.to_string_lossy().to_ascii_lowercase().replace('\\', "/");
++    text.contains("/rustyfiles-addons/") || text.contains("/rustyfiles/addons/")
++}
++
+ pub(crate) fn reject_system_managed_file(path: &Path) -> Result<(), PermanentDeleteError> {
++    if is_rustyfiles_addon_file(path) {
++        return Err(PermanentDeleteError::before_mutation_with_reason(
++            "this belongs to a rustyfiles add-on; remove the add-on in rustyfiles instead of deleting its files",
++            CoreErrorReason::SystemManagedFile,
++        )
++        .at_stage("protect_system_file"));
++    }
+     if current_platform().is_system_managed_file(path) {
+         return Err(PermanentDeleteError::before_mutation_with_reason(
+             "Windows manages this file; change the corresponding system setting instead of deleting it",
+diff --git a/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete_tests.rs b/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete_tests.rs
+index 4bd0a8a..733a55e 100644
+--- a/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete_tests.rs
++++ b/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete_tests.rs
+@@ -704,3 +704,19 @@ fn permanent_delete_retains_remaining_directory_after_recursive_failure() {
+         "the blocked payload must remain available"
+     );
+ }
++
++#[test]
++fn rustyfiles_add_on_files_are_never_deleted() {
++    use std::path::Path;
++    for path in [
++        "/Users/a/Library/Application Support/rustyfiles/addons/dsh/base-1/node/bin/node",
++        r"C:\Users\a\AppData\Local\rustyfiles-addons\dsh\1\node.exe",
++        "/home/a/.local/share/rustyfiles-addons/dsh/1/node",
++    ] {
++        assert!(super::is_rustyfiles_addon_file(Path::new(path)), "{path}");
++        assert!(super::reject_system_managed_file(Path::new(path)).is_err(), "{path}");
++    }
++    for path in ["/Users/a/Documents/rustyfiles/notes.txt", "/Users/a/addons/rustyfiles.zip"] {
++        assert!(!super::is_rustyfiles_addon_file(Path::new(path)), "{path}");
++    }
++}
 diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
 index 5dbf540..a1533d2 100644
 --- a/src-tauri/src/lib.rs

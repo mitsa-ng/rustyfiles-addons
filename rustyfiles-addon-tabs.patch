@@ -3618,10 +3618,10 @@ index 59d3eab..103bfd2 100644
          assert!(Location::this_pc().is_this_pc());
 diff --git a/macos/Sources/RustyFiles/AddonPage.swift b/macos/Sources/RustyFiles/AddonPage.swift
 new file mode 100644
-index 0000000..12a5294
+index 0000000..da24c96
 --- /dev/null
 +++ b/macos/Sources/RustyFiles/AddonPage.swift
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,217 @@
 +import AppKit
 +import WebKit
 +
@@ -3672,6 +3672,12 @@ index 0000000..12a5294
 +
 +    private func start() {
 +        stop()
++        // a file of it taken away since it was installed: it is fetched again, and this page says so
++        if !Addons.intact(id) {
++            Addons.forgetDamaged(id)
++            AddonsPage.followUpdates()
++            return fail(String(localized: "Some of \(name)'s files were removed. It is being installed again; try again in a minute."))
++        }
 +        guard let program = Addons.program(id) else { return fail(String(localized: "\(name) is not installed.")) }
 +        spinner.isHidden = false
 +        spinner.startAnimation(nil)
@@ -3834,7 +3840,7 @@ index 0000000..12a5294
 +    }
 +}
 diff --git a/macos/Sources/RustyFiles/Addons.swift b/macos/Sources/RustyFiles/Addons.swift
-index 0505099..923063c 100644
+index 0505099..e81eb64 100644
 --- a/macos/Sources/RustyFiles/Addons.swift
 +++ b/macos/Sources/RustyFiles/Addons.swift
 @@ -25,6 +25,16 @@ enum Addons {
@@ -3937,7 +3943,7 @@ index 0505099..923063c 100644
      /// Whether `a` is a newer version than `b` ("0.2.0" > "0.1.9"; a leading "v" is ignored).
      static func newer(_ a: String, than b: String) -> Bool {
          func parts(_ s: String) -> [Int] { s.trimmingCharacters(in: CharacterSet(charactersIn: "v")).split(separator: ".").map { Int($0.prefix { $0.isNumber }) ?? 0 } }
-@@ -77,33 +138,61 @@ enum Addons {
+@@ -77,33 +138,62 @@ enum Addons {
      }
  
      /// Downloads, checks and unpacks `info`, then makes it the version in use. Blocks.
@@ -3985,6 +3991,7 @@ index 0505099..923063c 100644
 +            unzip.waitUntilExit()
 +            try? fm.removeItem(at: zip)
 +            guard unzip.terminationStatus == 0 else { throw FileOps.Failure(message: String(localized: "\(info.name) could not be unpacked.")) }
++            writeContents(of: folder)
 +        }
 +        // the base first, unless an earlier version left the same one: its name is its hash
 +        var baseName: String?
@@ -4019,7 +4026,7 @@ index 0505099..923063c 100644
              if u.lastPathComponent == info.id, fm.isExecutableFile(atPath: u.path) {
                  // by path components of the resolved paths: the walker may give /private/var/… for /var/…
                  let base = target.resolvingSymlinksInPath().pathComponents
-@@ -116,9 +205,23 @@ enum Addons {
+@@ -116,9 +206,63 @@ enum Addons {
          try record.write(to: dir.appendingPathComponent("installed.json"), options: .atomic)
          // HyperDownload: its host settings and the browsers' manifests point at the new program
          if info.id == HyperDownload.id { HyperDownload.registerBrowserHost() }
@@ -4033,6 +4040,46 @@ index 0505099..923063c 100644
 +        }
 +        // older versions go once the new one is in use, unless one is running right now
 +        if !inUse() { prune(info.id) }
++    }
++
++    /// The list of a folder's files beside them (`.contents`), as it was unpacked, so a file that goes missing later is noticed.
++    static func writeContents(of folder: URL) {
++        let base = folder.resolvingSymlinksInPath().path + "/"
++        var files: [String] = []
++        let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey])
++        while let u = walker?.nextObject() as? URL {
++            guard (try? u.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
++            let path = u.resolvingSymlinksInPath().path
++            if path.hasPrefix(base) { files.append(String(path.dropFirst(base.count))) }
++        }
++        try? files.joined(separator: "\n").write(to: folder.appendingPathComponent(".contents"), atomically: true, encoding: .utf8)
++    }
++
++    /// Whether every file the version in use was unpacked with, and its base's, is still there: a clean-up elsewhere (a large
++    /// file, a duplicate) can take one out of an add-on, and its program then cannot start. Blocks (a walk of a list).
++    static func intact(_ id: String) -> Bool {
++        guard let v = installed(id)?.version else { return true }
++        let version = root.appendingPathComponent(id).appendingPathComponent(v)
++        let fm = FileManager.default
++        for folder in [version, version.appendingPathComponent("base").resolvingSymlinksInPath()] {
++            guard let list = try? String(contentsOf: folder.appendingPathComponent(".contents"), encoding: .utf8) else { continue }
++            for name in list.split(separator: "\n") where !fm.fileExists(atPath: folder.appendingPathComponent(String(name)).path) {
++                return false
++            }
++        }
++        return true
++    }
++
++    /// Takes a damaged add-on's version in use, and the base it sits on, away, so that following its list installs it again.
++    static func forgetDamaged(_ id: String) {
++        guard let v = installed(id)?.version else { return }
++        let dir = root.appendingPathComponent(id)
++        let version = dir.appendingPathComponent(v)
++        let base = version.appendingPathComponent("base").resolvingSymlinksInPath()
++        let fm = FileManager.default
++        try? fm.removeItem(at: dir.appendingPathComponent("installed.json"))
++        try? fm.removeItem(at: version)
++        if base.deletingLastPathComponent().standardizedFileURL == dir.standardizedFileURL { try? fm.removeItem(at: base) }
 +    }
 +
 +    /// Removes the versions of `id` that are not the one in use. Blocks.
@@ -4367,7 +4414,7 @@ index 766eed7..996e740 100644
          pages.forEach { $0.isHidden = true }
          commandBar.isHidden = false
 diff --git a/macos/Sources/RustyFiles/SelfTest.swift b/macos/Sources/RustyFiles/SelfTest.swift
-index 45722de..2eb4a7a 100644
+index 45722de..d8c62eb 100644
 --- a/macos/Sources/RustyFiles/SelfTest.swift
 +++ b/macos/Sources/RustyFiles/SelfTest.swift
 @@ -1,4 +1,5 @@
@@ -4376,7 +4423,7 @@ index 45722de..2eb4a7a 100644
  
  /// Development aid (RF_SELFTEST): the file operation engine and its undo, run for real in a
  /// scratch folder, each step checked; prints PASS or FAIL lines and quits.
-@@ -27,6 +28,72 @@ enum SelfTest {
+@@ -27,6 +28,78 @@ enum SelfTest {
          try? "hello".write(to: a.appendingPathComponent("folder/inner/note.txt"), atomically: true, encoding: .utf8)
          let um = FileUndo.shared.manager
  
@@ -4442,6 +4489,12 @@ index 45722de..2eb4a7a 100644
 +        publishLayered("4.0.0")
 +        if let update = Addons.updates(for: Addons.local()).first { try? Addons.install(update) { _, _ in } }
 +        check(fm.fileExists(atPath: demoDir.appendingPathComponent("4.0.0/base/mark.txt").path) && !fm.fileExists(atPath: demoDir.appendingPathComponent("3.0.0").path), "the next version reuses the same base instead of fetching it again, and the old version goes")
++        // a file taken out of the base later: noticed, and the damaged version goes so it is installed again
++        check(Addons.intact("demo"), "an add-on as it was unpacked is whole")
++        try? fm.removeItem(at: sharedBase.appendingPathComponent("runtime.txt"))
++        check(!Addons.intact("demo"), "a file taken out of an add-on's base is noticed")
++        Addons.forgetDamaged("demo")
++        check(Addons.installed("demo") == nil && !fm.fileExists(atPath: sharedBase.path), "a damaged add-on is taken away to be installed again")
 +        publishLayered("base-0000")
 +        check(Addons.updates(for: Addons.local()).isEmpty, "a version cannot take a base's name")
 +        unsetenv("RF_ADDONS_ROOT")
