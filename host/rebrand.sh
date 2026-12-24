@@ -46,6 +46,8 @@ grep -rlI -i rustyfiles . \
 # what the rules above cannot tell: ids, and a bare name that is shown, not used as a path
 perl -0pi -e 's{com\.mangrove\.mac}{io.github.mitsa-ng.mangrove}g; s{(<key>CFBundle(?:Display)?Name</key>\s*<string>)mangrove<}{$1Mangrove<}g' macos/Info.plist
 perl -pi -e 's{com\.mangrove\.linux}{io.github.mitsa-ng.mangrove}g' crates/rf-app/src/linux_stubs.rs
+# upstream's "Local\rustyfiles" starts with the escape \r; \m is none, so the backslash is written as one
+perl -pi -e 's{"Local\\mangrove-test-event}{"Local\\\\mangrove-test-event}' crates/rf-win/src/taskbar_hide.rs
 perl -pi -e 's{macos/build/mangrove\.app}{macos/build/Mangrove.app}g' macos/build.sh
 perl -pi -e 's{NSMenu\(title: "mangrove"\)}{NSMenu(title: "Mangrove")}' macos/Sources/Mangrove/MainMenu.swift
 perl -pi -e 's{tooltip: "mangrove"\.into\(\)}{tooltip: "Mangrove".into()}' crates/rf-app/src/background.rs
