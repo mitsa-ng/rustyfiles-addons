@@ -1322,10 +1322,10 @@ index f00691d..9aaabe5 100644
  png = "0.18"
 diff --git a/crates/rf-app/src/addon_page.rs b/crates/rf-app/src/addon_page.rs
 new file mode 100644
-index 0000000..c6a3eec
+index 0000000..7a33771
 --- /dev/null
 +++ b/crates/rf-app/src/addon_page.rs
-@@ -0,0 +1,928 @@
+@@ -0,0 +1,1097 @@
 +//! A side-loaded add-on's page in a tab (`Location::Addon`, `rustyfiles:addon/<id>`). The add-on stays a separate program: it is
 +//! started with `--serve --theme <theme> --lang <code>` in the folder its tab was opened from, serves its page on this machine
 +//! only and prints the page's address (`http://127.0.0.1:<port>/…`) on a line of its output; the tab shows that address in a web
@@ -1353,6 +1353,10 @@ index 0000000..c6a3eec
 +enum Stage {
 +    Starting,
 +    Failed(String),
++    /// The program's own tool is missing (`needs-install: <what>`): nothing is installed until the user says so.
++    NeedsInstall(String),
++    /// `<program> --install` runs: its latest line of output.
++    Installing(String),
 +    /// The address the program printed: the only place the page may go.
 +    Shown(String),
 +}
@@ -1376,6 +1380,9 @@ index 0000000..c6a3eec
 +    covered: bool,
 +    /// The window cannot hold a web view (Linux under Wayland): the page offers the browser instead.
 +    no_web_view: bool,
++    /// The Install button, focused when it shows.
++    install_focus: FocusHandle,
++    focus_install: bool,
 +    _task: Option<Task<()>>,
 +    _timeout: Option<Task<()>>,
 +}
@@ -1396,6 +1403,8 @@ index 0000000..c6a3eec
 +            visible: false,
 +            covered: false,
 +            no_web_view: false,
++            install_focus: cx.focus_handle().tab_stop(true),
++            focus_install: false,
 +            _task: None,
 +            _timeout: None,
 +        };
@@ -1419,7 +1428,7 @@ index 0000000..c6a3eec
 +            let s = cx.global::<crate::settings::Settings>();
 +            (crate::addons_page::theme_name(s.theme), s.language.code())
 +        };
-+        let (tx, mut rx) = futures::channel::mpsc::unbounded::<Said>();
++        let (tx, rx) = futures::channel::mpsc::unbounded::<Said>();
 +        let _ = std::thread::Builder::new().name("addon-start".into()).spawn(move || match launch(&id, folder, theme, lang, tx.clone()) {
 +            Ok(key) => {
 +                // (a page that went meanwhile does not keep it: the program goes too)
@@ -1436,6 +1445,21 @@ index 0000000..c6a3eec
 +                let _ = tx.unbounded_send(Said::Failed(e));
 +            }
 +        });
++        self.listen(rx, cx);
++        let name = self.name();
++        self._timeout = Some(cx.spawn(async move |this, cx| {
++            cx.background_executor().timer(START_LIMIT).await;
++            let _ = this.update(cx, |pg, cx| {
++                if matches!(pg.stage, Stage::Starting) {
++                    pg.fail(t!("{name} did not start.").replace("{name}", &name), cx);
++                }
++            });
++        }));
++        cx.notify();
++    }
++
++    /// Follows what the program's start (or its install) says.
++    fn listen(&mut self, mut rx: futures::channel::mpsc::UnboundedReceiver<Said>, cx: &mut Context<Self>) {
 +        let name = self.name();
 +        self._task = Some(cx.spawn(async move |this, cx| {
 +            use futures::StreamExt;
@@ -1449,7 +1473,18 @@ index 0000000..c6a3eec
 +                            pg.stage = Stage::Shown(url);
 +                        }
 +                        Said::Address(..) => {}
++                        Said::NeedsInstall(what) if matches!(pg.stage, Stage::Starting) => {
++                            pg.stop();
++                            pg.stage = Stage::NeedsInstall(what);
++                            pg.focus_install = true;
++                        }
++                        Said::NeedsInstall(_) => {}
++                        // (a program that asked to be installed ends by itself: it did not stop)
++                        Said::Ended if matches!(pg.stage, Stage::NeedsInstall(_)) => {}
 +                        Said::Ended => pg.fail(t!("{name} stopped.").replace("{name}", &name), cx),
++                        Said::Progress(line) => pg.stage = Stage::Installing(line),
++                        Said::Installed(Ok(())) => pg.start(cx),
++                        Said::Installed(Err(last)) => pg.fail(t!("{name} kurulamadı: {why}").replace("{name}", &name).replace("{why}", &last), cx),
 +                    }
 +                    cx.notify();
 +                });
@@ -1458,15 +1493,20 @@ index 0000000..c6a3eec
 +                }
 +            }
 +        }));
-+        let name = self.name();
-+        self._timeout = Some(cx.spawn(async move |this, cx| {
-+            cx.background_executor().timer(START_LIMIT).await;
-+            let _ = this.update(cx, |pg, cx| {
-+                if matches!(pg.stage, Stage::Starting) {
-+                    pg.fail(t!("{name} did not start.").replace("{name}", &name), cx);
-+                }
-+            });
-+        }));
++    }
++
++    /// Runs `<program> --install` off the interface thread, showing its latest line, and starts the page again when it worked.
++    fn install(&mut self, cx: &mut Context<Self>) {
++        self.stop();
++        self.stage = Stage::Installing(String::new());
++        let (tx, rx) = futures::channel::mpsc::unbounded::<Said>();
++        let id = self.id.clone();
++        // (not ended with its page: an install cut short would leave half a tool behind)
++        let _ = std::thread::Builder::new().name("addon-install".into()).spawn(move || {
++            let done = install(&id, &tx);
++            let _ = tx.unbounded_send(Said::Installed(done));
++        });
++        self.listen(rx, cx);
 +        cx.notify();
 +    }
 +
@@ -1618,16 +1658,36 @@ index 0000000..c6a3eec
 +                .into_any_element();
 +        }
 +        let name = self.name();
++        let again = |cx: &mut Context<Self>| {
++            let me = cx.entity().downgrade();
++            crate::settings_view::button("addon-again", &p, t!("Yeniden dene"), move |_, cx| {
++                let _ = me.update(cx, |pg, cx| pg.start(cx));
++            })
++        };
 +        let (icon, text, buttons): (L, String, Vec<AnyElement>) = match &self.stage {
 +            Stage::Starting => (L::LoaderCircle, t!("Starting {name}…").replace("{name}", &name), Vec::new()),
-+            Stage::Failed(why) => {
-+                let again = crate::settings_view::button("addon-again", &p, t!("Yeniden dene"), {
-+                    let me = cx.entity().downgrade();
-+                    move |_, cx| {
-+                        let _ = me.update(cx, |pg, cx| pg.start(cx));
-+                    }
-+                });
-+                (L::CircleAlert, why.clone(), vec![again])
++            Stage::Failed(why) => (L::CircleAlert, why.clone(), vec![again(cx)]),
++            Stage::NeedsInstall(what) => {
++                let me = cx.entity().downgrade();
++                let install = crate::settings_view::button_base("addon-install", &p, t!("Kur"))
++                    .track_focus(&self.install_focus)
++                    .focus_visible({
++                        let ring = p.text;
++                        move |s| s.border_color(ring)
++                    })
++                    .on_click(move |_, _, cx| {
++                        let _ = me.update(cx, |pg, cx| pg.install(cx));
++                    })
++                    .into_any_element();
++                if std::mem::take(&mut self.focus_install) {
++                    window.focus(&self.install_focus, cx);
++                }
++                let text = t!("{name} önce kurulmalı: {what}.").replace("{name}", &name).replace("{what}", what);
++                (L::Download, text, vec![install, again(cx)])
++            }
++            Stage::Installing(line) => {
++                let head = t!("{name} kuruluyor…").replace("{name}", &name);
++                (L::LoaderCircle, if line.is_empty() { head } else { format!("{head}\n{line}") }, Vec::new())
 +            }
 +            Stage::Shown(url) => {
 +                let url = url.clone();
@@ -1637,7 +1697,7 @@ index 0000000..c6a3eec
 +        };
 +        let icon = Icon::new(icon).size(px(28.)).text_color(p.text_secondary);
 +        // (busy as the list's arriving items show it: a slow pulse)
-+        let mark = if matches!(self.stage, Stage::Starting) {
++        let mark = if matches!(self.stage, Stage::Starting | Stage::Installing(_)) {
 +            icon.with_animation("addon-starting", Animation::new(std::time::Duration::from_millis(1200)).repeat(), |icon, t| {
 +                icon.opacity(0.35 + 0.65 * (1. - (2. * t - 1.).abs()))
 +            })
@@ -1662,7 +1722,13 @@ index 0000000..c6a3eec
 +    Failed(String),
 +    /// The page's address, and the add-on's `tab.css`.
 +    Address(String, Option<String>),
++    /// What the program would install (`needs-install: <what>`) before it can serve its page.
++    NeedsInstall(String),
 +    Ended,
++    /// The latest line `--install` printed.
++    Progress(String),
++    /// `--install` ended: whether it worked, or its last line.
++    Installed(Result<(), String>),
 +}
 +
 +/// The program of one start of a page: its key in [`RUNNING`] once it runs, and whether the page let it go meanwhile (it is
@@ -1689,6 +1755,10 @@ index 0000000..c6a3eec
 +/// process).
 +fn launch(id: &str, folder: Option<PathBuf>, theme: &str, lang: &str, tx: futures::channel::mpsc::UnboundedSender<Said>) -> Result<u64, String> {
 +    let name = crate::addons::name(id);
++    // one that comes with the app is put back from it at once
++    if crate::addons::installed(id).is_none() {
++        crate::addons::seed_built_ins();
++    }
 +    // a side-loaded add-on only: `rustyfiles:addon/<a catalog add-on>` must not start that program in a way it does not know
 +    let program = crate::addons::local().iter().any(|a| a.id == id).then(|| crate::addons::program(id)).flatten()
 +        .ok_or_else(|| t!("{name} is not installed.").replace("{name}", &name))?;
@@ -1734,13 +1804,21 @@ index 0000000..c6a3eec
 +        }
 +        if !found && seen.len() < ADDRESS_WITHIN {
 +            seen.extend_from_slice(&buf[..n.min(ADDRESS_WITHIN - seen.len())]);
-+            if let Some(a) = address_in(&String::from_utf8_lossy(&seen)) {
++            let text = String::from_utf8_lossy(&seen);
++            // (whole lines only: one still being written would be cut short)
++            if let Some(what) = needs_install(text.get(..text.rfind('\n').map_or(0, |i| i + 1)).unwrap_or_default()) {
++                found = true;
++                let _ = tx.unbounded_send(Said::NeedsInstall(what.to_string()));
++            } else if let Some(a) = address_in(&text) {
 +                found = true;
 +                let _ = tx.unbounded_send(Said::Address(a.to_string(), css.take()));
 +            }
 +        }
 +    }
-+    // (its output closed: it ended, or is about to)
++    // (its output closed: it ended, or is about to; a last line with no line end is whole now)
++    if !found && let Some(what) = needs_install(&String::from_utf8_lossy(&seen)) {
++        let _ = tx.unbounded_send(Said::NeedsInstall(what.to_string()));
++    }
 +    loop {
 +        let ended = match RUNNING.lock().get_mut(&key) {
 +            None => return,
@@ -1772,6 +1850,85 @@ index 0000000..c6a3eec
 +        from = at + HEAD.len();
 +    }
 +    None
++}
++
++/// What a program says it would install: `needs-install: <what>` at the start of a whole line of its output.
++fn needs_install(text: &str) -> Option<&str> {
++    text.lines()
++        .filter_map(|l| l.strip_prefix("needs-install:"))
++        .map(|w| w.trim_start_matches(' '))
++        .find(|w| w.starts_with(|c: char| !c.is_whitespace()))
++        .map(str::trim_end)
++}
++
++/// The last line of `text` with something on it, at most 200 characters.
++fn last_line(text: &str) -> String {
++    text.split(['\n', '\r']).rfind(|l| !l.trim().is_empty()).map(|l| l.trim().chars().take(200).collect()).unwrap_or_default()
++}
++
++/// The add-ons whose `--install` runs now, from any tab: it outlives its tab, so another tab may ask again meanwhile.
++static INSTALLS: parking_lot::Mutex<std::collections::BTreeSet<String>> = parking_lot::Mutex::new(std::collections::BTreeSet::new());
++
++/// [`run_install`], once at a time for each add-on: a second request waits for the one running and then lets the page start (it
++/// asks again if the tool is still missing). The add-on counts as in use meanwhile, so no update replaces the files it runs from.
++/// Blocking.
++fn install(id: &str, tx: &futures::channel::mpsc::UnboundedSender<Said>) -> Result<(), String> {
++    if !INSTALLS.lock().insert(id.to_string()) {
++        while INSTALLS.lock().contains(id) {
++            std::thread::sleep(std::time::Duration::from_millis(500));
++        }
++        return Ok(());
++    }
++    crate::addons::set_live(id, true);
++    let r = run_install(id, tx);
++    crate::addons::set_live(id, false);
++    INSTALLS.lock().remove(id);
++    r
++}
++
++/// Runs `id`'s `<program> --install` in the home folder and tells each latest line of its output. Whether it worked, or its last
++/// line. Blocking.
++fn run_install(id: &str, tx: &futures::channel::mpsc::UnboundedSender<Said>) -> Result<(), String> {
++    let name = crate::addons::name(id);
++    let program = crate::addons::program(id).ok_or_else(|| t!("{name} is not installed.").replace("{name}", &name))?;
++    // (its output and its errors in one pipe, in the order it wrote them)
++    let (mut out, write) = std::io::pipe().map_err(|e| e.to_string())?;
++    let mut cmd = std::process::Command::new(&program);
++    cmd.arg("--install")
++        .stdin(std::process::Stdio::null())
++        .stdout(write.try_clone().map_err(|e| e.to_string())?)
++        .stderr(write);
++    if let Some(home) = dirs::home_dir() {
++        cmd.current_dir(home);
++    }
++    #[cfg(windows)]
++    {
++        use std::os::windows::process::CommandExt;
++        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
++        cmd.creation_flags(CREATE_NO_WINDOW);
++    }
++    let mut child = cmd.spawn().map_err(|e| format!("{}: {e}", program.display()))?;
++    // (our ends of the pipe go, or its end would never be seen)
++    drop(cmd);
++    let mut seen = Vec::new();
++    let mut buf = [0u8; 8192];
++    // shortcut: the output's end is waited for, so a program that leaves something running with it open keeps the tab at
++    // Installing, wait on the program itself if an add-on does that
++    while let Ok(n) = out.read(&mut buf) {
++        if n == 0 {
++            break;
++        }
++        seen.extend_from_slice(&buf[..n]);
++        if seen.len() > ADDRESS_WITHIN {
++            seen.drain(..seen.len() - 4096);
++        }
++        let _ = tx.unbounded_send(Said::Progress(last_line(&String::from_utf8_lossy(&seen))));
++    }
++    let last = last_line(&String::from_utf8_lossy(&seen));
++    match child.wait() {
++        Ok(status) if status.success() => Ok(()),
++        _ => Err(last),
++    }
 +}
 +
 +/// Ends the program of `key`: its input is closed, it has a moment to end by itself, then it is ended. Off the interface thread.
@@ -2227,7 +2384,19 @@ index 0000000..c6a3eec
 +
 +#[cfg(test)]
 +mod tests {
-+    use super::{address_in, same_page};
++    use super::{address_in, last_line, needs_install, same_page};
++
++    #[test]
++    fn a_program_that_needs_installing_says_so_on_a_line_of_its_own() {
++        assert_eq!(needs_install("needs-install: dsh, with your npm\n"), Some("dsh, with your npm"));
++        assert_eq!(needs_install("checking\nneeds-install:Node.js\r\n"), Some("Node.js"));
++        assert_eq!(needs_install("needs-install:   \n"), None, "nothing named");
++        assert_eq!(needs_install("it said needs-install: x\n"), None, "only at a line's start");
++        assert_eq!(needs_install("http://127.0.0.1:8123/ \n"), None);
++        assert_eq!(last_line("one\ntwo\r\n\n"), "two");
++        assert_eq!(last_line(&"x".repeat(300)).len(), 200);
++        assert_eq!(last_line(""), "");
++    }
 +
 +    #[test]
 +    fn the_address_is_the_first_whole_one_in_the_output() {
@@ -2255,7 +2424,7 @@ index 0000000..c6a3eec
 +    }
 +}
 diff --git a/crates/rf-app/src/addons.rs b/crates/rf-app/src/addons.rs
-index c2907dc..56f5332 100644
+index c2907dc..676be62 100644
 --- a/crates/rf-app/src/addons.rs
 +++ b/crates/rf-app/src/addons.rs
 @@ -11,6 +11,10 @@
@@ -2315,7 +2484,7 @@ index c2907dc..56f5332 100644
  }
  
  impl AddonInfo {
-@@ -325,15 +349,185 @@ fn move_addons(old: &Path, new: &Path) -> Vec<String> {
+@@ -325,15 +349,265 @@ fn move_addons(old: &Path, new: &Path) -> Vec<String> {
  pub(crate) fn valid_version(v: &str) -> bool {
      !v.is_empty()
          && v.len() <= 64
@@ -2496,15 +2665,95 @@ index c2907dc..56f5332 100644
 +/// their own. A new version starts with the add-on's next tab; one with a tab open waits for a later look.
 +pub fn follow_updates() {
 +    let _ = std::thread::Builder::new().name("addon-updates".into()).spawn(|| {
++        seed_built_ins();
 +        loop {
 +            follow_updates_once();
 +            std::thread::sleep(std::time::Duration::from_secs(30 * 60));
 +        }
 +    });
++}
++
++/// The add-ons that come with the app: an `addons` folder beside its program (Velopack's `current` folder on Windows), each laid
++/// out as in [`root`].
++fn bundled() -> Option<PathBuf> {
++    Some(std::env::current_exe().ok()?.parent()?.join("addons"))
++}
++
++/// Whether `id` comes with the app: it is there without a download, and cannot be removed. Reads a file.
++pub fn built_in(id: &str) -> bool {
++    bundled().and_then(|b| dir_of_in(&b, id)).is_some_and(|d| d.join(ADDON_JSON).is_file())
++}
++
++/// Copies each add-on that comes with the app into [`root`] when no working version of it is there (the first start, or after a
++/// clean-up took its program). Its own list updates it from then on, as any side-loaded one. Blocking: the disk.
++pub fn seed_built_ins() {
++    if let (Some(from), Some(to)) = (bundled(), root()) {
++        seed_in(&from, &to);
++    }
++}
++
++/// [`seed_built_ins`] from `from` into `root`.
++fn seed_in(from: &Path, root: &Path) {
++    // (the update thread at start and a tab may both come here)
++    static SEEDING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
++    let _one = SEEDING.lock();
++    let Ok(rd) = std::fs::read_dir(from) else { return };
++    for e in rd.flatten() {
++        let Some(id) = e.file_name().to_str().map(str::to_string) else { continue };
++        let Some(dir) = dir_of_in(root, &id) else { continue };
++        if !e.path().join(ADDON_JSON).is_file() || installed_in(&dir).is_some() || INSTALLING.lock().contains(&id) {
++            continue;
++        }
++        // (copied under another name first: a copy cut short is never taken for the add-on)
++        let staging = root.join(format!(".{id}.seed"));
++        let _ = std::fs::remove_dir_all(&staging);
++        let copied = copy_tree(&e.path(), &staging).and_then(|_| {
++            // (under the install mark: an update that began meanwhile keeps its folder)
++            let installing = INSTALLING.lock();
++            if installing.contains(&id) {
++                return Err(std::io::Error::other("an install of it began meanwhile"));
++            }
++            let _ = std::fs::remove_dir_all(&dir);
++            std::fs::rename(&staging, &dir)
++        });
++        match copied {
++            Ok(()) => {
++                CHANGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++            }
++            Err(err) => {
++                let _ = std::fs::remove_dir_all(&staging);
++                log::warn!("add-on {id}: the copy that comes with the app was not put in place: {err}");
++            }
++        }
++    }
++}
++
++/// Copies the folder `from` to `to`: files with their permissions (`std::fs::copy` keeps the run bits), links as links on Unix.
++fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
++    std::fs::create_dir_all(to)?;
++    for e in std::fs::read_dir(from)? {
++        let e = e?;
++        let (src, dst) = (e.path(), to.join(e.file_name()));
++        #[cfg(unix)]
++        {
++            if e.file_type()?.is_symlink() {
++                std::os::unix::fs::symlink(std::fs::read_link(&src)?, &dst)?;
++                continue;
++            }
++        }
++        // shortcut: on Windows a link (a version's `base` junction) is copied as the folder it points to, make a junction as
++        // link_base does if a built-in add-on with a base gets too big to copy twice
++        if std::fs::metadata(&src)?.is_dir() {
++            copy_tree(&src, &dst)?;
++        } else {
++            std::fs::copy(&src, &dst)?;
++        }
++    }
++    Ok(())
  }
  
  /// Whether any add-on at all is installed (a folder with its `installed.json` in the add-ons' folder, or in the one they were kept
-@@ -699,7 +893,7 @@ fn download_within(body_limit: std::time::Duration, url: &str, to: &Path, total:
+@@ -699,7 +973,7 @@ fn download_within(body_limit: std::time::Duration, url: &str, to: &Path, total:
      let out = std::fs::File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
      let mut sink = Sink { out, hash: Sha256::new(), done: 0, progress };
      if !(url.starts_with("http://") || url.starts_with("https://")) {
@@ -2513,7 +2762,7 @@ index c2907dc..56f5332 100644
          let mut buf = vec![0u8; 256 * 1024];
          loop {
              if cancelled() {
-@@ -738,57 +932,80 @@ fn download_within(body_limit: std::time::Duration, url: &str, to: &Path, total:
+@@ -738,57 +1012,80 @@ fn download_within(body_limit: std::time::Duration, url: &str, to: &Path, total:
  /// Installs (or updates to) `info`'s version for this machine: download, SHA-256 check, unpack beside any older version, switch
  /// `installed.json`, remove the older versions. Blocking.
  pub fn install(info: &AddonInfo, progress: &dyn Fn(u64, u64), cancelled: &dyn Fn() -> bool) -> Result<Installed, String> {
@@ -2629,7 +2878,7 @@ index c2907dc..56f5332 100644
      // an extension put ready before goes with the program's version (in the same folder, so the browser keeps it)
      if extension_version(&info.id).is_some()
          && info.extension.is_some()
-@@ -802,6 +1019,129 @@ pub fn install(info: &AddonInfo, progress: &dyn Fn(u64, u64), cancelled: &dyn Fn
+@@ -802,6 +1099,129 @@ pub fn install(info: &AddonInfo, progress: &dyn Fn(u64, u64), cancelled: &dyn Fn
      Ok(now)
  }
  
@@ -2759,7 +3008,7 @@ index c2907dc..56f5332 100644
  /// Removes `id` (its folder; its own data elsewhere stays).
  pub fn remove(id: &str) -> Result<(), String> {
      let dir = dir_of(id).ok_or("no folder for add-ons")?;
-@@ -1050,7 +1390,7 @@ mod tests {
+@@ -1050,7 +1470,7 @@ mod tests {
              let zip = base.join(format!("ext-{version}.zip"));
              rf_archive::compress(&[src.join("manifest.json"), src.join("background.js")], &zip, rf_archive::Format::Zip, 5, &mut |_| {}, &|| false).unwrap();
              let bytes = std::fs::read(&zip).unwrap();
@@ -2768,7 +3017,7 @@ index c2907dc..56f5332 100644
          };
          let dir = base.join("addon");
          let first = unpack_extension(&dir, &make("0.1.0"), &|| false).unwrap();
-@@ -1153,7 +1493,8 @@ mod tests {
+@@ -1153,7 +1573,8 @@ mod tests {
      fn a_list_is_read_and_the_machines_file_is_picked() {
          let m: Manifest = serde_json::from_str(
              r#"{"addons":[{"id":"hyperdownload","name":"HyperDownload","version":"0.1.0","license":"MIT","source":"https://github.com/gelenmedya/hyperdownload",
@@ -2778,7 +3027,7 @@ index c2907dc..56f5332 100644
          )
          .unwrap();
          let a = &m.addons[0];
-@@ -1173,19 +1514,19 @@ mod tests {
+@@ -1173,19 +1594,19 @@ mod tests {
          // a zip with the program in it
          let src = tmp.join("src");
          std::fs::create_dir_all(&src).unwrap();
@@ -2803,7 +3052,7 @@ index c2907dc..56f5332 100644
          // an update replaces it and the old version's folder goes
          info.version = "0.2.0".into();
          install(&info, &|_, _| {}, &|| false).unwrap();
-@@ -1196,6 +1537,104 @@ mod tests {
+@@ -1196,6 +1617,104 @@ mod tests {
          unsafe { std::env::remove_var("RUSTYFILES_CONFIG_DIR") };
          let _ = std::fs::remove_dir_all(&tmp);
      }
@@ -2908,11 +3157,50 @@ index c2907dc..56f5332 100644
      /// The store's opened row: a list may say what an add-on is, how it is used and show pictures of it; an older list says none.
      #[test]
      fn the_list_can_describe_an_add_on_and_an_older_list_still_reads() {
+@@ -1209,4 +1728,38 @@ mod tests {
+         let old: Manifest = serde_json::from_str(r#"{"addons":[{"id":"x","name":"X","version":"1.0.0","license":"MIT","source":""}]}"#).unwrap();
+         assert!(old.addons[0].summary.is_none() && old.addons[0].screenshots.is_empty());
+     }
++
++    /// An add-on that comes with the app is put in place when missing, and again after its program was taken.
++    #[test]
++    fn a_built_in_add_on_is_seeded_when_missing_or_broken() {
++        use super::{ADDON_JSON, INSTALLED, installed_in, seed_in};
++        let t = std::env::temp_dir().join(format!("rf-addons-seed-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&t);
++        let (shipped, root) = (t.join("shipped"), t.join("root"));
++        let kit = shipped.join("kit");
++        std::fs::create_dir_all(kit.join("1.0.0")).unwrap();
++        std::fs::write(kit.join(ADDON_JSON), r#"{"id":"kit","name":"Kit","version":"1.0.0","license":"MIT","source":""}"#).unwrap();
++        std::fs::write(kit.join(INSTALLED), r#"{"version":"1.0.0","exe":"kit"}"#).unwrap();
++        std::fs::write(kit.join("1.0.0").join("kit"), b"#!/bin/sh\n").unwrap();
++        #[cfg(unix)]
++        {
++            use std::os::unix::fs::PermissionsExt;
++            std::fs::set_permissions(kit.join("1.0.0").join("kit"), std::fs::Permissions::from_mode(0o755)).unwrap();
++            std::os::unix::fs::symlink("kit", kit.join("1.0.0").join("link")).unwrap();
++        }
++        seed_in(&shipped, &root);
++        assert_eq!(installed_in(&root.join("kit")).map(|i| i.version).as_deref(), Some("1.0.0"), "missing: copied and installed");
++        #[cfg(unix)]
++        {
++            use std::os::unix::fs::PermissionsExt;
++            let mode = std::fs::metadata(root.join("kit").join("1.0.0").join("kit")).unwrap().permissions().mode();
++            assert_eq!(mode & 0o111, 0o111, "the run bits come along");
++            assert_eq!(std::fs::read_link(root.join("kit").join("1.0.0").join("link")).unwrap(), std::path::Path::new("kit"), "a link stays a link");
++        }
++        std::fs::remove_file(root.join("kit").join("1.0.0").join("kit")).unwrap();
++        assert!(installed_in(&root.join("kit")).is_none());
++        seed_in(&shipped, &root);
++        assert!(installed_in(&root.join("kit")).is_some(), "its program taken: seeded again");
++        let _ = std::fs::remove_dir_all(&t);
++    }
+ }
 diff --git a/crates/rf-app/src/addons_page.rs b/crates/rf-app/src/addons_page.rs
-index b2dd75c..776a2b7 100644
+index b2dd75c..e999662 100644
 --- a/crates/rf-app/src/addons_page.rs
 +++ b/crates/rf-app/src/addons_page.rs
-@@ -74,6 +74,130 @@ struct State {
+@@ -74,6 +74,134 @@ struct State {
      fresh_stats: bool,
      /// The order the add-ons are shown in.
      addon_sort: AddonSort,
@@ -2929,6 +3217,8 @@ index b2dd75c..776a2b7 100644
 +    info: AddonInfo,
 +    have: Option<addons::Installed>,
 +    listed: Option<AddonInfo>,
++    /// It comes with the app: it cannot be removed.
++    built_in: bool,
 +}
 +
 +/// The theme's name as an add-on is told it (`--theme`, and its page's `data-host-theme`).
@@ -2954,7 +3244,7 @@ index b2dd75c..776a2b7 100644
 +    cx.spawn(async move |cx| {
 +        let found = cx
 +            .background_spawn(async {
-+                addons::local().into_iter().map(|info| Local { have: addons::installed(&info.id), listed: addons::own_update(&info), info }).collect::<Vec<_>>()
++                addons::local().into_iter().map(|info| Local { have: addons::installed(&info.id), listed: addons::own_update(&info), built_in: addons::built_in(&info.id), info }).collect::<Vec<_>>()
 +            })
 +            .await;
 +        cx.update(|cx| {
@@ -3006,7 +3296,7 @@ index b2dd75c..776a2b7 100644
 +        return Vec::new();
 +    }
 +    let mut out = vec![heading(p, t!("Side-loaded add-ons"), Some(local.len().to_string()))];
-+    for Local { info, have, listed } in local {
++    for Local { info, have, listed, built_in } in local {
 +        let id = info.id.clone();
 +        let busy = state(cx).local_busy.contains(&id);
 +        let mut detail = match &have {
@@ -3030,8 +3320,10 @@ index b2dd75c..776a2b7 100644
 +                let label = t!("Update to {version}").replace("{version}", &l.version);
 +                row = row.child(action(SharedString::from(format!("addon-local-update-{id}")), p, label, have.is_none(), move |_, cx| install_local(l.clone(), cx)));
 +            }
-+            let i = id.clone();
-+            row = row.child(action(SharedString::from(format!("addon-local-remove-{id}")), p, t!("Kaldır"), false, move |_, cx| remove(i.clone(), cx)));
++            if !built_in {
++                let i = id.clone();
++                row = row.child(action(SharedString::from(format!("addon-local-remove-{id}")), p, t!("Kaldır"), false, move |_, cx| remove(i.clone(), cx)));
++            }
 +        }
 +        if !info.source.is_empty() {
 +            let source = info.source.clone();
@@ -3043,7 +3335,7 @@ index b2dd75c..776a2b7 100644
  }
  
  /// The order of the add-ons on the page: the list's own, or by a number of theirs (the user, 2026-12-19).
-@@ -1330,12 +1454,7 @@ fn addon_row(info: &AddonInfo, p: &Palette, cx: &mut App) -> AnyElement {
+@@ -1330,12 +1458,7 @@ fn addon_row(info: &AddonInfo, p: &Palette, cx: &mut App) -> AnyElement {
                  row = row.child(action(SharedString::from(format!("addon-open-{id}")), p, t!("Aç"), !update, move |_, cx| {
                      // (the add-on takes rustyfiles' theme and language for its first frame: HyperTask's README)
                      let s = cx.global::<crate::settings::Settings>();
@@ -3057,7 +3349,7 @@ index b2dd75c..776a2b7 100644
                      let args = ["--theme".to_string(), theme.to_string(), "--lang".to_string(), s.language.code().to_string()];
                      let exe = exe.clone();
                      std::thread::spawn(move || {
-@@ -1733,6 +1852,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
+@@ -1733,6 +1856,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
              .child(div().max_w(px(640.)).text_sm().text_color(p.text_secondary).child(t!("Eklentiler rustyfiles'a ayrı programlar olarak eklenir: yalnızca siz kurunca indirilir, rustyfiles'ın listesindeki parmak iziyle (SHA-256) denetlenir ve istediğiniz zaman kaldırılır.")))
              .into_any_element(),
      ];
@@ -3078,7 +3370,7 @@ index a42a5a7..4cdb6da 100644
      if !crate::workspace::any_main_window(cx) {
          crate::quit_when_idle(cx);
 diff --git a/crates/rf-app/src/folder_view.rs b/crates/rf-app/src/folder_view.rs
-index 76a96e8..5301107 100644
+index 76a96e8..0a50ee3 100644
 --- a/crates/rf-app/src/folder_view.rs
 +++ b/crates/rf-app/src/folder_view.rs
 @@ -1917,6 +1917,10 @@ pub struct FolderView {
@@ -3206,6 +3498,18 @@ index 76a96e8..5301107 100644
              Location::RecycleBin => {
                  let rv = self.bin_view(cx);
                  self.wrap_nav_anim(div().size_full().child(rv).into_any_element(), true)
+@@ -13260,7 +13311,10 @@ impl Render for FolderView {
+                 cx.notify();
+             }))
+             .on_action(cx.listener(|this, _: &OpenSelected, window, cx| {
+-                if this.renaming.is_some() {
++                // an add-on's page has no list: Enter goes on to its focused button (Install, Try again)
++                if this.addon.is_some() {
++                    cx.propagate()
++                } else if this.renaming.is_some() {
+                     this.commit_rename(window, cx)
+                 } else if this.parent_row_focused(cx) {
+                     // Enter on the ".." row is Up
 diff --git a/crates/rf-app/src/hyperdownload.rs b/crates/rf-app/src/hyperdownload.rs
 index 32d4f89..8a33a73 100644
 --- a/crates/rf-app/src/hyperdownload.rs
@@ -3222,10 +3526,10 @@ index 32d4f89..8a33a73 100644
          // a server: 3 MB with ranges
          let body: Vec<u8> = (0..3_000_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
 diff --git a/crates/rf-app/src/i18n_en.rs b/crates/rf-app/src/i18n_en.rs
-index f65a12e..6c41b9a 100644
+index f65a12e..82a208f 100644
 --- a/crates/rf-app/src/i18n_en.rs
 +++ b/crates/rf-app/src/i18n_en.rs
-@@ -3573,5 +3573,16 @@ pub const EN: &[(&str, &str)] = &[
+@@ -3573,5 +3573,19 @@ pub const EN: &[(&str, &str)] = &[
      // Restart and shut down without asking first (issue 3196)
      ("Yeniden başlat ve kapat sormadan çalışsın", "Restart and shut down without asking first"),
      ("Başlat panelinin ya da Dock menüsünün güç menüsünde Yeniden başlat ya da Kapat seçilince onay adımı atlanır", "Skip the confirmation step when choosing Restart or Shut down in the power menu of the Start panel or Dock menu"),
@@ -3240,6 +3544,9 @@ index f65a12e..6c41b9a 100644
 +    ("Not installed", "Not installed"),
 +    ("Installing…", "Installing…"),
 +    ("Update to {version}", "Update to {version}"),
++    ("{name} önce kurulmalı: {what}.", "{name} needs to be installed first: {what}."),
++    ("{name} kuruluyor…", "Installing {name}…"),
++    ("{name} kurulamadı: {why}", "Installing {name} failed: {why}"),
  ];
  
 diff --git a/crates/rf-app/src/lib.rs b/crates/rf-app/src/lib.rs
@@ -3272,6 +3579,31 @@ index 1844b54..088ad79 100644
          }
          // The add-ons move out of rustyfiles' own folder, where an update ended them (see `addons::root`); HyperDownload's browser
          // registration then names its new place. Otherwise that registration is written again only when an older rustyfiles
+diff --git a/crates/rf-app/src/settings_view.rs b/crates/rf-app/src/settings_view.rs
+index b4cbe52..4378e49 100644
+--- a/crates/rf-app/src/settings_view.rs
++++ b/crates/rf-app/src/settings_view.rs
+@@ -842,6 +842,11 @@ fn icon_variant_dropdown(p: &Palette) -> Option<AnyElement> {
+ }
+ 
+ pub(crate) fn button(id: impl Into<ElementId>, p: &Palette, label: impl Into<SharedString>, run: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
++    button_base(id, p, label).on_click(move |_, window, cx| run(window, cx)).into_any_element()
++}
++
++/// [`button`] before its action: for one that tracks a focus handle of its own.
++pub(crate) fn button_base(id: impl Into<ElementId>, p: &Palette, label: impl Into<SharedString>) -> Stateful<Div> {
+     div()
+         .id(id)
+         .h(px(32.))
+@@ -859,8 +864,6 @@ pub(crate) fn button(id: impl Into<ElementId>, p: &Palette, label: impl Into<Sha
+         .hover(|s| s.bg(p.pressed))
+         .active(|s| s.opacity(0.8))
+         .child(label.into())
+-        .on_click(move |_, window, cx| run(window, cx))
+-        .into_any_element()
+ }
+ 
+ fn icon_button(id: impl Into<ElementId>, p: &Palette, icon: L, tip: impl Into<SharedString>, run: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
 diff --git a/crates/rf-app/src/state_api.rs b/crates/rf-app/src/state_api.rs
 index 78a5323..374fbfe 100644
 --- a/crates/rf-app/src/state_api.rs
@@ -3616,12 +3948,52 @@ index 59d3eab..103bfd2 100644
      #[test]
      fn this_pc_is_only_the_folder_itself() {
          assert!(Location::this_pc().is_this_pc());
+diff --git a/macos/Localization/zh-Hans.json b/macos/Localization/zh-Hans.json
+index b183c6f..b5757ce 100644
+--- a/macos/Localization/zh-Hans.json
++++ b/macos/Localization/zh-Hans.json
+@@ -1109,5 +1109,12 @@
+ "Status": "状态",
+ "Online-only": "仅联机",
+ "Available on this device": "在此设备上可用",
+-"Show Original": "显示原身"
+-}
+\ No newline at end of file
++"Show Original": "显示原身",
++"%@ needs to be installed first: %@.": "%@ 需要先安装：%@。",
++"Installing %@ failed: %@": "安装 %@ 失败：%@",
++"Try again": "再试一次",
++"Starting %@…": "正在启动 %@…",
++"%@ stopped.": "%@ 已停止。",
++"%@ did not start.": "%@ 没有启动。",
++"%@ is not installed.": "%@ 尚未安装。"
++}
+diff --git a/macos/Localization/zh-Hant.json b/macos/Localization/zh-Hant.json
+index 8fad420..7164c21 100644
+--- a/macos/Localization/zh-Hant.json
++++ b/macos/Localization/zh-Hant.json
+@@ -1109,5 +1109,12 @@
+ "Status": "狀態",
+ "Online-only": "僅限線上",
+ "Available on this device": "在此裝置上可用",
+-"Show Original": "顯示原始項目"
+-}
+\ No newline at end of file
++"Show Original": "顯示原始項目",
++"%@ needs to be installed first: %@.": "%@ 需要先安裝：%@。",
++"Installing %@ failed: %@": "安裝 %@ 失敗：%@",
++"Try again": "再試一次",
++"Starting %@…": "正在啟動 %@…",
++"%@ stopped.": "%@ 已停止。",
++"%@ did not start.": "%@ 沒有啟動。",
++"%@ is not installed.": "%@ 尚未安裝。"
++}
 diff --git a/macos/Sources/RustyFiles/AddonPage.swift b/macos/Sources/RustyFiles/AddonPage.swift
 new file mode 100644
-index 0000000..da24c96
+index 0000000..f589e4d
 --- /dev/null
 +++ b/macos/Sources/RustyFiles/AddonPage.swift
-@@ -0,0 +1,217 @@
+@@ -0,0 +1,322 @@
 +import AppKit
 +import WebKit
 +
@@ -3630,6 +4002,8 @@ index 0000000..da24c96
 +/// from, serves its page on this Mac only and prints the page's address
 +/// (http://127.0.0.1:<port>/…) on a line of its output; the tab shows that address and nothing
 +/// else. It is stopped (its input closed, then SIGTERM) when its tab closes or rustyfiles quits.
++/// A program whose own tool is missing prints `needs-install: <what it would install>` instead and
++/// ends: the tab asks, and on Install runs `<program> --install`, showing its output, then starts again.
 +@MainActor
 +final class AddonPageView: NSView, WKNavigationDelegate, WKUIDelegate {
 +    private let id: String
@@ -3643,10 +4017,16 @@ index 0000000..da24c96
 +    private let spinner = NSProgressIndicator()
 +    private let label = NSTextField(wrappingLabelWithString: "")
 +    private lazy var retry = PlainButton(String(localized: "Try again")) { [weak self] in self?.start() }
++    private lazy var installButton = PlainButton(String(localized: "Install")) { [weak self] in self?.install() }
++    /// The program started last: what it says still counts after it ended (`run` is nil by then).
++    private weak var attempt: Process?
 +    private var quitting: NSObjectProtocol?
 +    /// How many pages have each add-on's program running: its files are not replaced meanwhile.
 +    private static var live: [String: Int] = [:]
-+    static func isLive(_ id: String) -> Bool { live[id, default: 0] > 0 }
++    /// The add-ons whose `--install` runs now, from any tab: it outlives its tab, so another tab may ask again meanwhile.
++    private static var installs: Set<String> = []
++    /// In use: no update replaces its files meanwhile.
++    static func isLive(_ id: String) -> Bool { live[id, default: 0] > 0 || installs.contains(id) }
 +
 +    init(id: String, folder: URL?) {
 +        self.id = id
@@ -3655,10 +4035,14 @@ index 0000000..da24c96
 +        spinner.style = .spinning
 +        label.alignment = .center
 +        label.font = Metrics.textSm
-+        retry.setAccessibilityElement(true)
-+        retry.setAccessibilityRole(.button)
-+        retry.setAccessibilityLabel(retry.title)
-+        [spinner, label, retry].forEach(addSubview)
++        for b in [retry, installButton] {
++            b.takesKeys = true
++            b.setAccessibilityElement(true)
++            b.setAccessibilityRole(.button)
++            b.setAccessibilityLabel(b.title)
++        }
++        installButton.isHidden = true
++        [spinner, label, retry, installButton].forEach(addSubview)
 +        // shortcut: a crash of rustyfiles leaves a program that ignores its input closing
 +        // running, give each add-on a process group to end if that turns up
 +        quitting = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
@@ -3675,13 +4059,18 @@ index 0000000..da24c96
 +        // a file of it taken away since it was installed: it is fetched again, and this page says so
 +        if !Addons.intact(id) {
 +            Addons.forgetDamaged(id)
-+            AddonsPage.followUpdates()
-+            return fail(String(localized: "Some of \(name)'s files were removed. It is being installed again; try again in a minute."))
++            // one that comes with the app is put back from it at once
++            Addons.seedBuiltIns(busy: AddonsPage.isInstalling)
++            if Addons.installed(id) == nil {
++                AddonsPage.followUpdates()
++                return fail(String(localized: "Some of \(name)'s files were removed. It is being installed again; try again in a minute."))
++            }
 +        }
 +        guard let program = Addons.program(id) else { return fail(String(localized: "\(name) is not installed.")) }
 +        spinner.isHidden = false
 +        spinner.startAnimation(nil)
 +        retry.isHidden = true
++        installButton.isHidden = true
 +        label.stringValue = String(localized: "Starting \(name)…")
 +        let p = Process(), out = Pipe(), stdin = Pipe()
 +        p.executableURL = program
@@ -3693,11 +4082,21 @@ index 0000000..da24c96
 +        let seen = Output()
 +        out.fileHandleForReading.readabilityHandler = { [weak self] h in
 +            let data = h.availableData
-+            if data.isEmpty { h.readabilityHandler = nil; return }
++            let ended = data.isEmpty
++            if ended { h.readabilityHandler = nil }
 +            guard !seen.found, seen.data.count < 1 << 16 else { return }
 +            seen.data.append(data)
 +            let text = String(decoding: seen.data, as: UTF8.self)
-+            guard let r = text.range(of: #"http://127\.0\.0\.1:\d+\S*(?=\s)"#, options: .regularExpression), let url = URL(string: String(text[r])) else { return }
++            // whole lines only, one still being written would be cut short (all of it once the output ended)
++            let lines = ended ? text : String(text[..<(text.lastIndex(of: "\n").map { text.index(after: $0) } ?? text.startIndex)])
++            if let what = Self.needsInstall(lines) {
++                seen.found = true
++                DispatchQueue.main.async { if let self, self.attempt === p { self.offerInstall(what) } }
++                return
++            }
++            // the port, then a path or nothing: `:80@elsewhere` is not this computer's page
++            guard !ended, let r = text.range(of: #"http://127\.0\.0\.1:\d+(?:[/?#]\S*)?(?=\s)"#, options: .regularExpression),
++                let url = URL(string: String(text[r])), url.host == "127.0.0.1" else { return }
 +            seen.found = true
 +            DispatchQueue.main.async { if let self, self.run === p { self.load(url) } }
 +        }
@@ -3706,6 +4105,7 @@ index 0000000..da24c96
 +        }
 +        do { try p.run() } catch { return fail(error.localizedDescription) }
 +        run = p
++        attempt = p
 +        input = stdin
 +        Self.live[id, default: 0] += 1
 +        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
@@ -3739,7 +4139,77 @@ index 0000000..da24c96
 +        label.stringValue = text
 +        label.isHidden = false
 +        retry.isHidden = false
++        installButton.isHidden = true
 +        needsLayout = true
++    }
++
++    /// The program's own tool is not on this computer: nothing is installed until the user says so.
++    private func offerInstall(_ what: String) {
++        fail(String(localized: "\(name) needs to be installed first: \(what)."))
++        installButton.isHidden = false
++        // (not from a tab behind another: Return there would install unseen)
++        if !isHiddenOrHasHiddenAncestor { window?.makeFirstResponder(installButton) }
++    }
++
++    /// Runs `<program> --install`, showing its last line of output, and starts the page when it succeeds.
++    /// One at a time for each add-on: a second request waits for the one running, then starts the page (which asks again if the
++    /// tool is still missing).
++    private func install(waited: Bool = false) {
++        stop()
++        spinner.isHidden = false
++        spinner.startAnimation(nil)
++        retry.isHidden = true
++        installButton.isHidden = true
++        label.stringValue = String(localized: "Installing \(name)…")
++        if Self.installs.contains(id) {
++            attempt = nil
++            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.install(waited: true) }
++            return
++        }
++        if waited { return start() }
++        guard let program = Addons.program(id) else { return fail(String(localized: "\(name) is not installed.")) }
++        let id = self.id
++        let p = Process(), out = Pipe()
++        p.executableURL = program
++        p.arguments = ["--install"]
++        p.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
++        p.standardOutput = out
++        p.standardError = out
++        p.standardInput = FileHandle.nullDevice
++        let seen = Output()
++        out.fileHandleForReading.readabilityHandler = { [weak self] h in
++            let data = h.availableData
++            if data.isEmpty { h.readabilityHandler = nil; return }
++            seen.data.append(data)
++            if seen.data.count > 1 << 16 { seen.data = seen.data.suffix(1 << 12) }
++            let last = Self.lastLine(seen.data)
++            DispatchQueue.main.async {
++                guard let self, self.attempt === p else { return }
++                self.label.stringValue = String(localized: "Installing \(self.name)…") + (last.isEmpty ? "" : "\n" + last)
++            }
++        }
++        // the installer goes on if the tab closes: an install cut short would leave half a tool behind
++        p.terminationHandler = { [weak self] done in
++            let status = done.terminationStatus
++            DispatchQueue.main.async {
++                Self.installs.remove(id)
++                guard let self, self.attempt === p else { return }
++                if status == 0 { self.start() } else { self.fail(String(localized: "Installing \(self.name) failed: \(Self.lastLine(seen.data))")) }
++            }
++        }
++        attempt = p
++        do { try p.run() } catch { return fail(error.localizedDescription) }
++        Self.installs.insert(id)
++    }
++
++    /// What a program says it would install (`needs-install: <what>` on a line of its own), if it says so.
++    nonisolated static func needsInstall(_ output: String) -> String? {
++        guard let r = output.range(of: #"(?m)^needs-install: *\S.*$"#, options: .regularExpression) else { return nil }
++        return output[r].replacingOccurrences(of: #"^needs-install: *"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
++    }
++
++    nonisolated private static func lastLine(_ data: Data) -> String {
++        String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).last.map { String($0.prefix(200)) } ?? ""
 +    }
 +
 +    private func load(_ url: URL) {
@@ -3774,8 +4244,15 @@ index 0000000..da24c96
 +        label.textColor = Palette.of(self).textSecondary
 +        spinner.frame = NSRect(x: bounds.midX - 16, y: bounds.midY + 8, width: 32, height: 32)
 +        label.frame = NSRect(x: 40, y: bounds.midY - 40, width: max(bounds.width - 80, 0), height: 40)
-+        let s = retry.intrinsicContentSize
-+        retry.frame = NSRect(x: bounds.midX - s.width / 2, y: bounds.midY - 52 - s.height, width: s.width, height: s.height)
++        // the buttons that are showing, side by side under the label
++        let shown = [installButton, retry].filter { !$0.isHidden }
++        let gap: CGFloat = 8
++        var x = bounds.midX - (shown.reduce(0) { $0 + $1.intrinsicContentSize.width } + gap * CGFloat(max(shown.count - 1, 0))) / 2
++        for b in shown {
++            let s = b.intrinsicContentSize
++            b.frame = NSRect(x: x, y: bounds.midY - 52 - s.height, width: s.width, height: s.height)
++            x += s.width + gap
++        }
 +    }
 +
 +    // MARK: the page
@@ -3840,7 +4317,7 @@ index 0000000..da24c96
 +    }
 +}
 diff --git a/macos/Sources/RustyFiles/Addons.swift b/macos/Sources/RustyFiles/Addons.swift
-index 0505099..e81eb64 100644
+index 0505099..f2cd727 100644
 --- a/macos/Sources/RustyFiles/Addons.swift
 +++ b/macos/Sources/RustyFiles/Addons.swift
 @@ -25,6 +25,16 @@ enum Addons {
@@ -3900,7 +4377,7 @@ index 0505099..e81eb64 100644
 +            else { return nil }
 +            return listed.first {
 +                $0.id == addon.id && $0.version.range(of: #"^[A-Za-z0-9][A-Za-z0-9._+-]*\z"#, options: .regularExpression) != nil
-+                    && !["addon.json", "installed.json"].contains($0.version) && !$0.version.hasPrefix("base-")
++                    && !["addon.json", "installed.json"].contains($0.version.lowercased()) && !$0.version.lowercased().hasPrefix("base-")
 +            }
 +        }
      }
@@ -4026,7 +4503,7 @@ index 0505099..e81eb64 100644
              if u.lastPathComponent == info.id, fm.isExecutableFile(atPath: u.path) {
                  // by path components of the resolved paths: the walker may give /private/var/… for /var/…
                  let base = target.resolvingSymlinksInPath().pathComponents
-@@ -116,9 +206,63 @@ enum Addons {
+@@ -116,9 +206,93 @@ enum Addons {
          try record.write(to: dir.appendingPathComponent("installed.json"), options: .atomic)
          // HyperDownload: its host settings and the browsers' manifests point at the new program
          if info.id == HyperDownload.id { HyperDownload.registerBrowserHost() }
@@ -4082,6 +4559,36 @@ index 0505099..e81eb64 100644
 +        if base.deletingLastPathComponent().standardizedFileURL == dir.standardizedFileURL { try? fm.removeItem(at: base) }
 +    }
 +
++    /// The add-ons that come with the app (Contents/Resources/addons), each laid out as in `root`.
++    static var bundled: URL? { Bundle.main.resourceURL?.appendingPathComponent("addons", isDirectory: true) }
++
++    /// Whether `id` comes with the app: it is there without a download, and cannot be removed.
++    static func builtIn(_ id: String) -> Bool {
++        guard let bundled else { return false }
++        return FileManager.default.fileExists(atPath: bundled.appendingPathComponent(id).appendingPathComponent("addon.json").path)
++    }
++
++    /// Copies each add-on that comes with the app into `root` when no working version of it is there (the first start, or
++    /// after a clean-up took its files). Its own list updates it from then on, as any other. Blocks.
++    /// `busy`: an install of that id runs now (its folder is left to it).
++    static func seedBuiltIns(from bundled: URL? = bundled, busy: (String) -> Bool = { _ in false }) {
++        guard let bundled else { return }
++        let fm = FileManager.default
++        for id in (try? fm.contentsOfDirectory(atPath: bundled.path)) ?? []
++        where fm.fileExists(atPath: bundled.appendingPathComponent(id).appendingPathComponent("addon.json").path) && installed(id) == nil && !busy(id) {
++            let dir = root.appendingPathComponent(id, isDirectory: true)
++            // copied under another name first: a copy cut short is never taken for the add-on
++            let staging = root.appendingPathComponent(".\(id).seed", isDirectory: true)
++            try? fm.removeItem(at: staging)
++            try? fm.createDirectory(at: root, withIntermediateDirectories: true)
++            guard (try? fm.copyItem(at: bundled.appendingPathComponent(id), to: staging)) != nil else { try? fm.removeItem(at: staging); continue }
++            // what is there is no working add-on (no installed.json, or its program gone): it is replaced whole
++            try? fm.removeItem(at: dir)
++            guard (try? fm.moveItem(at: staging, to: dir)) != nil, let v = installed(id)?.version else { try? fm.removeItem(at: staging); continue }
++            writeContents(of: dir.appendingPathComponent(v))
++        }
++    }
++
 +    /// Removes the versions of `id` that are not the one in use. Blocks.
 +    static func prune(_ id: String) {
 +        let dir = root.appendingPathComponent(id, isDirectory: true)
@@ -4094,14 +4601,15 @@ index 0505099..e81eb64 100644
      }
  
 diff --git a/macos/Sources/RustyFiles/AddonsPage.swift b/macos/Sources/RustyFiles/AddonsPage.swift
-index d8f39e4..e10d31c 100644
+index d8f39e4..f1b7d35 100644
 --- a/macos/Sources/RustyFiles/AddonsPage.swift
 +++ b/macos/Sources/RustyFiles/AddonsPage.swift
-@@ -9,6 +9,28 @@ enum AddonsPage {
+@@ -9,6 +9,29 @@ enum AddonsPage {
      private static var reading = false
      private static var busy: String?
      private static var problem: String?
 +    private static var installing: Set<String> = []
++    static func isInstalling(_ id: String) -> Bool { installing.contains(id) }
 +    /// What did not install ("id version"): not fetched again until the list names another.
 +    private static var failed: Set<String> = []
 +
@@ -4126,7 +4634,7 @@ index d8f39e4..e10d31c 100644
  
      private static func changed() {
          NotificationCenter.default.post(name: .rfSettingsChanged, object: nil, userInfo: ["key": "addons"])
-@@ -31,16 +53,23 @@ enum AddonsPage {
+@@ -31,16 +54,23 @@ enum AddonsPage {
      }
  
      private static func install(_ info: Addons.Info) {
@@ -4152,7 +4660,7 @@ index d8f39e4..e10d31c 100644
                  }
                  changed()
              }
-@@ -56,15 +85,20 @@ enum AddonsPage {
+@@ -56,21 +86,28 @@ enum AddonsPage {
              icon: "puzzle", control: .buttons([(String(localized: "Look again"), { listed = nil; problem = nil; read() })])))
          if let problem { rows.append(.card(title: problem, detail: nil, icon: "triangle-alert", control: .none)) }
          if let busy { rows.append(.card(title: busy, detail: nil, icon: "download", control: .none)) }
@@ -4175,8 +4683,20 @@ index d8f39e4..e10d31c 100644
 +                if info.file != nil, own.contains(info.id) ? info.version != have.version : Addons.newer(info.version, than: have.version) {
                      buttons.append((String(localized: "Update to \(info.version)"), { install(info) }))
                  }
-                 buttons.append((String(localized: "Remove"), {
-@@ -80,7 +114,7 @@ enum AddonsPage {
+-                buttons.append((String(localized: "Remove"), {
+-                    Addons.remove(info.id)
+-                    changed()
+-                }))
++                if !Addons.builtIn(info.id) {
++                    buttons.append((String(localized: "Remove"), {
++                        Addons.remove(info.id)
++                        changed()
++                    }))
++                }
+             } else {
+                 buttons.append((String(localized: "Install"), { install(info) }))
+             }
+@@ -80,7 +117,7 @@ enum AddonsPage {
                  title: info.name,
                  detail: "\(state) · \(info.license)" + (info.id == HyperDownload.id
                      ? " · " + String(localized: "Downloads with many connections, resumes where it stopped, torrents and magnet links. \"Download from a link…\" in a folder's menu.") : ""),
@@ -4186,13 +4706,15 @@ index d8f39e4..e10d31c 100644
          // HyperDownload's downloads (the Windows app's Downloads page, in short)
          let history = DownloadsHistory.all
 diff --git a/macos/Sources/RustyFiles/AppDelegate.swift b/macos/Sources/RustyFiles/AppDelegate.swift
-index 0b4f5ec..0ca1277 100644
+index 0b4f5ec..6a0b530 100644
 --- a/macos/Sources/RustyFiles/AppDelegate.swift
 +++ b/macos/Sources/RustyFiles/AppDelegate.swift
-@@ -18,6 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
+@@ -18,6 +18,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
          AppIcon.apply()
          // HyperDownload's browser host follows the installed program (and a browser installed since)
          if ProcessInfo.processInfo.environment["RF_SELFTEST"] == nil { DispatchQueue.global(qos: .utility).async { HyperDownload.registerBrowserHost() } }
++        // the add-ons that come with the app are put in place before anything lists them
++        if ProcessInfo.processInfo.environment["RF_SELFTEST"] == nil { Addons.seedBuiltIns() }
 +        // side-loaded add-ons follow their own lists (RF_NOFERRY: a development copy leaves them be)
 +        if ProcessInfo.processInfo.environment["RF_SELFTEST"] == nil, ProcessInfo.processInfo.environment["RF_NOFERRY"] == nil {
 +            AddonsPage.followUpdates()
@@ -4414,7 +4936,7 @@ index 766eed7..996e740 100644
          pages.forEach { $0.isHidden = true }
          commandBar.isHidden = false
 diff --git a/macos/Sources/RustyFiles/SelfTest.swift b/macos/Sources/RustyFiles/SelfTest.swift
-index 45722de..d8c62eb 100644
+index 45722de..fa1916f 100644
 --- a/macos/Sources/RustyFiles/SelfTest.swift
 +++ b/macos/Sources/RustyFiles/SelfTest.swift
 @@ -1,4 +1,5 @@
@@ -4423,7 +4945,7 @@ index 45722de..d8c62eb 100644
  
  /// Development aid (RF_SELFTEST): the file operation engine and its undo, run for real in a
  /// scratch folder, each step checked; prints PASS or FAIL lines and quits.
-@@ -27,6 +28,78 @@ enum SelfTest {
+@@ -27,6 +28,92 @@ enum SelfTest {
          try? "hello".write(to: a.appendingPathComponent("folder/inner/note.txt"), atomically: true, encoding: .utf8)
          let um = FileUndo.shared.manager
  
@@ -4497,11 +5019,61 @@ index 45722de..d8c62eb 100644
 +        check(Addons.installed("demo") == nil && !fm.fileExists(atPath: sharedBase.path), "a damaged add-on is taken away to be installed again")
 +        publishLayered("base-0000")
 +        check(Addons.updates(for: Addons.local()).isEmpty, "a version cannot take a base's name")
++        // an add-on that comes with the app is put in place when missing, and again after a clean-up took a file
++        let shipped = root.appendingPathComponent("shipped")
++        try? fm.createDirectory(at: shipped.appendingPathComponent("kit/1.0.0"), withIntermediateDirectories: true)
++        fm.createFile(atPath: shipped.appendingPathComponent("kit/1.0.0/kit").path, contents: Data("#!/bin/sh\n".utf8), attributes: [.posixPermissions: 0o755])
++        try? Data(#"{"version":"1.0.0","program":"kit"}"#.utf8).write(to: shipped.appendingPathComponent("kit/installed.json"))
++        try? Data(#"{"id":"kit","name":"Kit","version":"1.0.0","license":"MIT","source":"https://example.com"}"#.utf8).write(to: shipped.appendingPathComponent("kit/addon.json"))
++        Addons.seedBuiltIns(from: shipped)
++        check(Addons.installed("kit")?.version == "1.0.0" && Addons.intact("kit"), "an add-on that comes with the app is there without a download")
++        try? fm.removeItem(at: addonsRoot.appendingPathComponent("kit/1.0.0/kit"))
++        Addons.seedBuiltIns(from: shipped)
++        check(Addons.installed("kit") != nil, "an add-on that comes with the app comes back after its program was taken")
++        check(AddonPageView.needsInstall("dsh inspector: x\nneeds-install: dsh, with your npm\n") == "dsh, with your npm"
++                && AddonPageView.needsInstall("say needs-install: x\n") == nil && AddonPageView.needsInstall("needs-install: \n") == nil,
++              "a program's own line asking for an install is read, and nothing else is")
 +        unsetenv("RF_ADDONS_ROOT")
 +
          let sidebarOrder = AppSettings.defaultSidebarSectionOrder
          check(AppSettings.normalizedSidebarSectionOrder([]) == sidebarOrder,
                "a missing sidebar order keeps the original layout")
+diff --git a/macos/Sources/RustyFiles/SettingsView.swift b/macos/Sources/RustyFiles/SettingsView.swift
+index 78289ed..ad0fadd 100644
+--- a/macos/Sources/RustyFiles/SettingsView.swift
++++ b/macos/Sources/RustyFiles/SettingsView.swift
+@@ -733,6 +733,31 @@ final class PlainButton: HoverView {
+         pressed = false
+         if bounds.contains(convert(event.locationInWindow, from: nil)) { action?() }
+     }
++
++    /// Reached with Tab and pressed with Return or Space, with a focus ring (an add-on page's Install and Try again). Off
++    /// elsewhere: a click on one would take the keys from a text box beside it.
++    var takesKeys = false
++    override var acceptsFirstResponder: Bool { takesKeys }
++    override var canBecomeKeyView: Bool { takesKeys && !isHiddenOrHasHiddenAncestor }
++    override var focusRingMaskBounds: NSRect { bounds }
++    override func drawFocusRingMask() {
++        NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Metrics.radiusSmall, yRadius: Metrics.radiusSmall).fill()
++    }
++
++    override func accessibilityPerformPress() -> Bool {
++        guard takesKeys else { return super.accessibilityPerformPress() }
++        action?()
++        return true
++    }
++
++    override func keyDown(with event: NSEvent) {
++        // Return, Enter on the keypad, Space
++        if takesKeys, [36, 76, 49].contains(event.keyCode), event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function, .capsLock]).isEmpty {
++            action?()
++        } else {
++            super.keyDown(with: event)
++        }
++    }
+ }
+ 
+ /// The accent picker: a "System colour" chip, the nine swatches and "Custom…".
 diff --git a/macos/Sources/RustyFiles/Sidebar.swift b/macos/Sources/RustyFiles/Sidebar.swift
 index db1a9c0..8155ea5 100644
 --- a/macos/Sources/RustyFiles/Sidebar.swift
@@ -4538,7 +5110,7 @@ index db1a9c0..8155ea5 100644
      /// File URLs compared in their standard form; other places (Settings) as they are.
      /// Standardizing stats the path on disk, so each call on a network share is a
 diff --git a/macos/build.sh b/macos/build.sh
-index 3ebcf73..265a7bd 100755
+index 3ebcf73..2107482 100755
 --- a/macos/build.sh
 +++ b/macos/build.sh
 @@ -59,13 +59,15 @@ cp "$ICNS" "$APP/Contents/Resources/AppIcon.icns"
@@ -4559,3 +5131,14 @@ index 3ebcf73..265a7bd 100755
  fi
  mkdir -p "$APP/Contents/Resources/icons"
  grep -v '^#' macos/icons.txt | while read -r name; do
+@@ -77,5 +79,10 @@ cp "$LUCIDE/../../LICENSE-LUCIDE" "$APP/Contents/Resources/icons/"
+ python3 macos/tools/l10n.py macos/Sources/RustyFiles macos/Localization "$APP/Contents/Resources"
+ # the shared crates' texts (archive errors…) in every language, from the Windows app's translations (issue 1225)
+ python3 macos/tools/core_texts.py . macos/Localization > "$APP/Contents/Resources/core-texts.json"
++# the add-ons the app comes with (RUSTYFILES_BUILTIN_ADDONS: a folder laid out as the add-ons root,
++# made with the add-ons repo's make-addon.sh); the app puts each in place when it is missing
++if [ -n "${RUSTYFILES_BUILTIN_ADDONS:-}" ]; then
++    /usr/bin/ditto "$RUSTYFILES_BUILTIN_ADDONS" "$APP/Contents/Resources/addons"
++fi
+ codesign --force --sign - "$APP" >/dev/null
+ echo "$APP"

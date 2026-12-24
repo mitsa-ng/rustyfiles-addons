@@ -1,7 +1,8 @@
 name: Update add-ons
 
-# Follows upstream: when MangoDisk publishes a release or dsh a version on npm, the add-on
-# is built again, released here and listed in addons.json, which rustyfiles reads.
+# Follows upstream: when MangoDisk publishes a release, or this repo changes an add-on (its revision
+# file), the add-on is built again, released here and listed in addons.json, which Mangrove and
+# rustyfiles read. DSH bundles no dsh (it uses the user's own), so only its revision moves it.
 on:
   schedule:
     - cron: '7,37 * * * *'
@@ -38,10 +39,9 @@ jobs:
         run: |
           listed() { node -p "(require('./addons.json').addons.find(a => a.id === '$1') || {}).version || ''"; }
           upstream_mangodisk=$(gh api repos/harry0703/MangoDisk/releases/latest --jq .tag_name | sed 's/^v//')
-          upstream_dsh=$(npm view @deepseek-ai/dsh version)
-          [ -n "$upstream_mangodisk" ] && [ -n "$upstream_dsh" ] || { echo "an upstream version could not be read"; exit 1; }
+          [ -n "$upstream_mangodisk" ] || { echo "an upstream version could not be read"; exit 1; }
           mangodisk="$upstream_mangodisk-r$(cat mangodisk/revision)"
-          dsh="$upstream_dsh-r$(cat dsh/revision)"
+          dsh="user-r$(cat dsh/revision)"
           for pair in "mangodisk=$mangodisk" "dsh=$dsh"; do
             case "${pair#*=}" in *[!A-Za-z0-9._-]*) echo "unexpected version: $pair"; exit 1 ;; esac
             if [ "$(listed "${pair%%=*}")" != "${pair#*=}" ]; then echo "$pair" >> "$GITHUB_OUTPUT"; fi
@@ -147,12 +147,19 @@ jobs:
           persist-credentials: false
       - name: Build
         run: dsh/build.sh "$VERSION"
-      - name: Start it the way rustyfiles does
-        run: scripts/smoke.sh dsh dsh/payload dsh/payload-base
+      # the runner has no dsh: the launcher asks for an install, installs it the way the tab's Install
+      # button does (the runner's own npm), then serves dsh's page
+      - name: Install dsh the way the tab does, then start it
+        run: |
+          program=dsh/payload/dsh; [ "$RUNNER_OS" != Windows ] || program=dsh/payload/dsh.exe
+          "$program" --serve | tee asked.txt
+          grep -q '^needs-install: ' asked.txt
+          "$program" --install
+          scripts/smoke.sh dsh dsh/payload
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/release.sh dsh "$VERSION" dsh/payload dsh/payload-base
+        run: scripts/release.sh dsh "$VERSION" dsh/payload
 
   publish:
     name: List the new versions
@@ -161,6 +168,8 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: write
+      # to start the Mangrove build, which takes the listed versions as its built-in add-ons
+      actions: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -185,4 +194,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add addons.json
-          git diff --cached --quiet || { git commit -m "List the add-ons' new versions"; git push; }
+          git diff --cached --quiet || { git commit -m "List the add-ons' new versions"; git push; gh workflow run host.yml --ref main; }

@@ -1,13 +1,15 @@
-name: rustyfiles with add-on tabs
+name: Mangrove
 
-# Builds gelenmedya/rustyfiles at the commit in host/upstream with rustyfiles-addon-tabs.patch
-# for Windows and Linux, runs the tests of what the patch touches, starts the result with a
-# demo add-on in a tab and takes a picture of it, then releases the programs.
+# Builds Mangrove: gelenmedya/rustyfiles at the commit in host/upstream with rustyfiles-addon-tabs.patch,
+# renamed by host/rebrand.sh, with MangoDisk and DSH inside as addons.json lists them (host/builtin.sh). Windows and Linux run the
+# tests of what the patch touches and start the result with a demo add-on in a tab, judged by a picture;
+# the Mac runs its self-test. Then the programs are released.
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['rustyfiles-addon-tabs.patch', 'host/**', '.github/workflows/host.yml']
+    paths: ['rustyfiles-addon-tabs.patch', 'host/**', 'make-addon.sh', '.github/workflows/host.yml']
+  # (update.yml starts it too, once it has listed a new add-on version: the built-in add-ons are the listed ones)
 
 permissions:
   contents: read
@@ -26,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04]
+        os: [windows-latest, ubuntu-22.04, macos-latest]
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write
@@ -41,40 +43,54 @@ jobs:
           sudo apt-get install -y --no-install-recommends build-essential pkg-config \
             libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libfreetype-dev libfontconfig1-dev \
             libwebkit2gtk-4.1-dev libgtk-3-dev xvfb imagemagick mesa-vulkan-drivers libvulkan1 dbus-x11
-      - name: rustyfiles with the patch
+      - name: Mangrove from rustyfiles with the patch
         run: |
           git -c core.autocrlf=false clone https://github.com/gelenmedya/rustyfiles rustyfiles
           git -C rustyfiles -c advice.detachedHead=false checkout -q "$(cat host/upstream)"
           git -C rustyfiles apply "$PWD/rustyfiles-addon-tabs.patch"
+          host/rebrand.sh rustyfiles mangrove
+      - name: The add-ons it comes with
+        run: |
+          case "$RUNNER_OS" in Windows) platform=x64 ;; Linux) platform=linux-x64 ;; *) platform=macos-arm64 ;; esac
+          host/builtin.sh "$platform" builtin
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: rustyfiles
+          workspaces: mangrove
       - name: Tests of what the patch touches
-        working-directory: rustyfiles
+        if: runner.os != 'macOS'
+        working-directory: mangrove
         run: |
           cargo test --locked -p rf-core
           # (rf-app's tests are built for Windows only: upstream's own do not compile on Linux)
           if [ "$RUNNER_OS" = Windows ]; then cargo test --locked -p rf-app addon; fi
       - name: Build
-        working-directory: rustyfiles
+        working-directory: mangrove
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
             cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher
+          elif [ "$RUNNER_OS" = Linux ]; then
+            cargo build --release --locked -p rf-app --bin mangrove --bin directlook
           else
-            cargo build --release --locked -p rf-app --bin rustyfiles --bin directlook
+            MANGROVE_BUILTIN_ADDONS="$GITHUB_WORKSPACE/builtin" macos/build.sh release
           fi
+      - name: The Mac's self-test
+        if: runner.os == 'macOS'
+        timeout-minutes: 10
+        run: RF_SELFTEST=1 mangrove/macos/build/Mangrove.app/Contents/MacOS/Mangrove -AppleLanguages '(en)' | tee selftest.txt; grep -q 'ALL PASSED' selftest.txt
       - name: Demo add-on
+        if: runner.os != 'macOS'
         run: cargo build --release --manifest-path host/demo-addon/Cargo.toml
       - name: Start it with an add-on in a tab
+        if: runner.os != 'macOS'
         env:
           # (Linux here has no graphics card: GPUI paints black through Mesa's software Vulkan and well through GL)
           VK_ICD_FILENAMES: ${{ runner.os == 'Linux' && '/nonexistent.json' || '' }}
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
-            host/try.sh rustyfiles/target/release host/demo-addon/target/release/demo.exe shots/windows.png
+            host/try.sh mangrove/target/release host/demo-addon/target/release/demo.exe shots/windows.png
           else
-            xvfb-run -a -s "-screen 0 1280x800x24" host/try.sh rustyfiles/target/release host/demo-addon/target/release/demo shots/linux.png
+            xvfb-run -a -s "-screen 0 1280x800x24" host/try.sh mangrove/target/release host/demo-addon/target/release/demo shots/linux.png
           fi
       - name: Keep the picture
         if: always()
@@ -87,24 +103,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="rustyfiles-$(cut -c1-7 host/upstream)-r$(cat host/revision)"
-          out=rustyfiles/target/release
+          tag="mangrove-$(cut -c1-7 host/upstream)-r$(cat host/revision)"
+          out=mangrove/target/release
+          mkdir pack
+          # the add-ons it comes with sit beside the program (inside the app on a Mac)
           if [ "$RUNNER_OS" = Windows ]; then
-            mkdir pack
-            cp "$out"/rustyfiles.exe "$out"/directlook.exe "$out"/rustyfiles-shellguard.exe "$out"/rustyfiles-elevated.exe \
-               "$out"/rustyfiles-launcher.exe "$out"/rustyfiles_dialog.dll rustyfiles/LICENSE pack/
+            cp "$out"/mangrove.exe "$out"/directlook.exe "$out"/mangrove-shellguard.exe "$out"/mangrove-elevated.exe \
+               "$out"/mangrove-launcher.exe "$out"/mangrove_dialog.dll mangrove/LICENSE pack/
+            cp -R builtin pack/addons
             (cd pack && 7z a -tzip "../$tag-windows-x64.zip" . >/dev/null)
             file="$tag-windows-x64.zip"
-          else
-            mkdir pack
-            cp "$out"/rustyfiles "$out"/directlook rustyfiles/LICENSE rustyfiles/packaging/linux/rustyfiles.desktop pack/
+          elif [ "$RUNNER_OS" = Linux ]; then
+            cp "$out"/mangrove "$out"/directlook mangrove/LICENSE mangrove/packaging/linux/mangrove.desktop pack/
+            cp -R builtin pack/addons
             tar -czf "$tag-linux-x64.tar.gz" -C pack .
             file="$tag-linux-x64.tar.gz"
+          else
+            /usr/bin/ditto -c -k --keepParent mangrove/macos/build/Mangrove.app "$tag-macos-arm64.zip"
+            file="$tag-macos-arm64.zip"
           fi
           for attempt in 1 2 3 4 5; do
             gh release view "$tag" >/dev/null 2>&1 && break
-            gh release create "$tag" --latest=false --title "rustyfiles with add-on tabs ($tag)" \
-              --notes "gelenmedya/rustyfiles at $(cat host/upstream) with rustyfiles-addon-tabs.patch. Not signed." && break
+            gh release create "$tag" --latest=false --title "Mangrove ($tag)" \
+              --notes "Mangrove: gelenmedya/rustyfiles (MIT) at $(cat host/upstream) with rustyfiles-addon-tabs.patch, renamed by host/rebrand.sh, with MangoDisk (GPL-3.0, its source is in its own release) and DSH inside. Not signed." && break
             sleep 5
           done
           gh release upload "$tag" "$file" --clobber

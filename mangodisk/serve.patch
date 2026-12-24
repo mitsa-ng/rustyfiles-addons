@@ -50,26 +50,29 @@ index 0000000..7e34286
 +  os: window.__TAURI_OS_PLUGIN_INTERNALS__,
 +});
 diff --git a/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete.rs b/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete.rs
-index bff4ccd..939eac7 100644
+index bff4ccd..c2f0397 100644
 --- a/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete.rs
 +++ b/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete.rs
-@@ -126,7 +126,23 @@ pub(crate) fn prepare_path_for_permanent_delete(
+@@ -126,7 +126,26 @@ pub(crate) fn prepare_path_for_permanent_delete(
      })
  }
  
-+/// Whether `path` is inside rustyfiles' add-ons (`…/rustyfiles/addons/…` on a Mac, `…/rustyfiles-addons/…` on Windows and
-+/// Linux): what this copy of MangoDisk runs from, among others. A clean-up that took a runtime from there (a large file, a
++/// Whether `path` is inside rustyfiles' or Mangrove's add-ons (`…/rustyfiles/addons/…` on a Mac, `…/rustyfiles-addons/…` on
++/// Windows and Linux, the same with `mangrove`, and the add-ons Mangrove comes with, in its app folder): what this copy of
++/// MangoDisk runs from, among others. A clean-up that took a runtime from there (a large file, a
 +/// duplicate) broke the add-on, and the add-on is removed from rustyfiles as a whole instead.
 +pub(crate) fn is_rustyfiles_addon_file(path: &Path) -> bool {
 +    // (either separator: a Windows path is one name to Unix's own parser)
 +    let text = path.to_string_lossy().to_ascii_lowercase().replace('\\', "/");
-+    text.contains("/rustyfiles-addons/") || text.contains("/rustyfiles/addons/")
++    ["/rustyfiles-addons/", "/rustyfiles/addons/", "/mangrove-addons/", "/mangrove/addons/", "/mangrove.app/contents/resources/addons/", "/mangrove/current/addons/"]
++        .iter()
++        .any(|part| text.contains(part))
 +}
 +
  pub(crate) fn reject_system_managed_file(path: &Path) -> Result<(), PermanentDeleteError> {
 +    if is_rustyfiles_addon_file(path) {
 +        return Err(PermanentDeleteError::before_mutation_with_reason(
-+            "this belongs to a rustyfiles add-on; remove the add-on in rustyfiles instead of deleting its files",
++            "this belongs to a Mangrove or rustyfiles add-on; remove the add-on there instead of deleting its files",
 +            CoreErrorReason::SystemManagedFile,
 +        )
 +        .at_stage("protect_system_file"));
@@ -78,10 +81,10 @@ index bff4ccd..939eac7 100644
          return Err(PermanentDeleteError::before_mutation_with_reason(
              "Windows manages this file; change the corresponding system setting instead of deleting it",
 diff --git a/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete_tests.rs b/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete_tests.rs
-index 4bd0a8a..733a55e 100644
+index 4bd0a8a..43cc4a2 100644
 --- a/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete_tests.rs
 +++ b/src-tauri/crates/mangodisk-core/src/filesystem/permanent_delete_tests.rs
-@@ -704,3 +704,19 @@ fn permanent_delete_retains_remaining_directory_after_recursive_failure() {
+@@ -704,3 +704,22 @@ fn permanent_delete_retains_remaining_directory_after_recursive_failure() {
          "the blocked payload must remain available"
      );
  }
@@ -93,11 +96,14 @@ index 4bd0a8a..733a55e 100644
 +        "/Users/a/Library/Application Support/rustyfiles/addons/dsh/base-1/node/bin/node",
 +        r"C:\Users\a\AppData\Local\rustyfiles-addons\dsh\1\node.exe",
 +        "/home/a/.local/share/rustyfiles-addons/dsh/1/node",
++        "/Users/a/Library/Application Support/mangrove/addons/mangodisk/3.0.2-r8/mangodisk",
++        "/Applications/Mangrove.app/Contents/Resources/addons/dsh/user-r8/dsh",
++        r"C:\Users\a\AppData\Local\mangrove\current\addons\dsh\user-r8\dsh.exe",
 +    ] {
 +        assert!(super::is_rustyfiles_addon_file(Path::new(path)), "{path}");
 +        assert!(super::reject_system_managed_file(Path::new(path)).is_err(), "{path}");
 +    }
-+    for path in ["/Users/a/Documents/rustyfiles/notes.txt", "/Users/a/addons/rustyfiles.zip"] {
++    for path in ["/Users/a/Documents/rustyfiles/notes.txt", "/Users/a/addons/rustyfiles.zip", "/Users/a/mangrove/notes.txt"] {
 +        assert!(!super::is_rustyfiles_addon_file(Path::new(path)), "{path}");
 +    }
 +}

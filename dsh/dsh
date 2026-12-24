@@ -1,14 +1,103 @@
 #!/bin/sh
-# rustyfiles add-on program for DSH: serves dsh's own web interface for the tab, in the
-# folder the tab was opened from, with the dsh in this folder and the Node.js in its base.
-# It ends dsh when rustyfiles closes this script's stdin, and ends itself when dsh does, so
-# the tab can say that dsh stopped.
-here=$(cd "$(dirname "$0")" && pwd)
-# the tools a user's own dsh settings name (MCP servers) are found where they usually live
-PATH="$here/base/node/bin:$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+# The DSH add-on: the user's own dsh, with their own settings in ~/.dsh. Nothing of dsh lives here.
+#   --serve ...  serves dsh's web interface for the tab, in the folder the tab was opened from. It
+#                ends dsh when the host closes this script's stdin, and ends itself when dsh does.
+#                With no dsh on this computer it prints "needs-install: <what --install does>" and ends.
+#   --install    installs dsh where the user's own tools go, printing what it does line by line:
+#                with the user's npm (npm install -g); with no Node.js, the official Node.js LTS
+#                into ~/.local first.
+set -u
+# A program started from the Dock or a desktop menu gets a short PATH: the one the user's login
+# shell sets is used, as in their terminal. A login shell that never ends is given five seconds.
+login=$(
+    "${SHELL:-/bin/sh}" -lc 'printf "\nmangrove-path=%s\n" "$PATH"' </dev/null 2>/dev/null &
+    shell=$!
+    (sleep 5; kill "$shell") >/dev/null 2>&1 &
+    timer=$!
+    wait "$shell"
+    kill "$timer" 2>/dev/null
+)
+# (a login script may print things of its own: only the marked line is the PATH)
+login=$(printf '%s\n' "$login" | sed -n 's/^mangrove-path=//p' | tail -1)
+PATH="${login:+$login:}$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+# the Node.js --install put in ~/.local comes before a system one, which may be too old for npm and
+# dsh and have no npm of its own (a node the user linked there themselves keeps its place)
+case "$(readlink "$HOME/.local/bin/node" 2>/dev/null)" in ../lib/nodejs/node-*) PATH="$HOME/.local/bin:$PATH" ;; esac
 export PATH
+
+# (dsh publishes only pre-releases: a bare name matches none of them when this Node.js is outside
+# the range dsh names, so the "latest" tag is asked for by name). Newer npm runs no install scripts
+# it was not told of: dsh's native parts (its terminal) need these.
+# shortcut: the list is dsh 0.3.0-rc.4's; when npm names others on an install, add them here
+scripts=--allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,protobufjs
+install() {
+    if command -v npm >/dev/null 2>&1; then
+        echo "Installing dsh with npm…"
+        # an npm whose global folder is the system's (Linux packages) cannot write there: the
+        # user's own ~/.local then, where dsh's own instructions put it too
+        npm install -g --no-audit --no-fund "$scripts" @deepseek-ai/dsh@latest 2>&1 \
+            || { echo "Installing into ~/.local instead…"; npm install -g --prefix "$HOME/.local" --no-audit --no-fund "$scripts" @deepseek-ai/dsh@latest 2>&1; } \
+            || return 1
+    else
+        node_lts || return 1
+        echo "Installing dsh with npm…"
+        npm install -g --prefix "$HOME/.local" --no-audit --no-fund "$scripts" @deepseek-ai/dsh@latest 2>&1 || return 1
+    fi
+    command -v dsh >/dev/null 2>&1 || { echo "dsh was installed, but it is not on the PATH." >&2; return 1; }
+    echo "dsh $(dsh --version 2>/dev/null) is installed."
+}
+
+# The newest Node.js LTS from nodejs.org into ~/.local/lib/nodejs, with node, npm and npx in
+# ~/.local/bin; the download is checked against nodejs.org's checksums.
+node_lts() {
+    case "$(uname -s)" in Darwin) os=darwin ;; Linux) os=linux ;; *) echo "This system is not supported." >&2; return 1 ;; esac
+    case "$(uname -m)" in arm64 | aarch64) arch=arm64 ;; x86_64 | amd64) arch=x64 ;; *) echo "This processor is not supported." >&2; return 1 ;; esac
+    echo "Finding the current Node.js LTS…"
+    # index.tab: version, date, files, …, lts (a name, or "-") in column 10; newest first
+    tmp=$(mktemp -d) || return 1
+    curl -fsSL https://nodejs.org/dist/index.tab -o "$tmp/index" || { echo "nodejs.org did not answer." >&2; rm -rf "$tmp"; return 1; }
+    version=$(awk -F '\t' 'NR > 1 && $10 != "-" { print $1; exit }' "$tmp/index")
+    case "$version" in v[0-9]*) ;; *) echo "nodejs.org did not answer." >&2; rm -rf "$tmp"; return 1 ;; esac
+    name="node-$version-$os-$arch"
+    echo "Downloading Node.js $version…"
+    curl -fsSL "https://nodejs.org/dist/$version/$name.tar.gz" -o "$tmp/$name.tar.gz" \
+        && curl -fsSL "https://nodejs.org/dist/$version/SHASUMS256.txt" -o "$tmp/sums" \
+        || { echo "The download failed." >&2; rm -rf "$tmp"; return 1; }
+    want=$(awk -v f="$name.tar.gz" '$2 == f { print $1 }' "$tmp/sums")
+    if command -v sha256sum >/dev/null 2>&1; then have=$(sha256sum "$tmp/$name.tar.gz"); else have=$(shasum -a 256 "$tmp/$name.tar.gz"); fi
+    [ -n "$want" ] && [ "$want" = "${have%% *}" ] || { echo "The download does not match its checksum." >&2; rm -rf "$tmp"; return 1; }
+    mkdir -p "$HOME/.local/lib/nodejs" "$HOME/.local/bin"
+    tar -xzf "$tmp/$name.tar.gz" -C "$HOME/.local/lib/nodejs" || { rm -rf "$tmp"; return 1; }
+    rm -rf "$tmp"
+    # a Node.js this system cannot run (a library missing) is taken away again, not left on the PATH
+    "$HOME/.local/lib/nodejs/$name/bin/node" --version >/dev/null || {
+        echo "Node.js does not start on this system (see above)." >&2
+        rm -rf "$HOME/.local/lib/nodejs/$name"
+        return 1
+    }
+    for tool in node npm npx; do ln -sf "../lib/nodejs/$name/bin/$tool" "$HOME/.local/bin/$tool"; done
+    PATH="$HOME/.local/bin:$PATH"
+    hash -r 2>/dev/null
+    echo "Node.js $version is in ~/.local."
+}
+
+case "${1:-}" in
+--install) install; exit ;;
+--serve) ;;
+*) echo "usage: dsh --serve [--theme t --lang l] | --install" >&2; exit 2 ;;
+esac
+
+if ! command -v dsh >/dev/null 2>&1; then
+    if command -v npm >/dev/null 2>&1; then
+        echo "needs-install: dsh, installed with your npm (npm install -g @deepseek-ai/dsh)"
+    else
+        echo "needs-install: Node.js LTS from nodejs.org into ~/.local, then dsh with its npm"
+    fi
+    exit 0
+fi
+
 exec 3<&0
-"$here/base/node/bin/node" "$here/app/node_modules/@deepseek-ai/dsh/lib/bin.js" --profile web --no-open --port 0 3<&- &
+dsh --profile web --no-open --port 0 3<&- &
 pid=$!
 # dsh can take its time over a polite request while a page is still connected: it gets five
 # seconds, then it is ended
