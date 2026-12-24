@@ -3886,7 +3886,7 @@ index 192d64c..b68edb2 100644
              assert!(super::should_reuse_tab(&page, true));
          }
 diff --git a/crates/rf-core/src/history.rs b/crates/rf-core/src/history.rs
-index 59d3eab..103bfd2 100644
+index 59d3eab..7db576d 100644
 --- a/crates/rf-core/src/history.rs
 +++ b/crates/rf-core/src/history.rs
 @@ -21,6 +21,8 @@ pub enum Location {
@@ -3898,14 +3898,15 @@ index 59d3eab..103bfd2 100644
  }
  
  impl Location {
-@@ -37,7 +39,13 @@ impl Location {
+@@ -37,7 +39,14 @@ impl Location {
          if let Some(search) = Location::from_search_ms(s) {
              return Some(search);
          }
 -        let s = s.trim().trim_matches('"').trim_end_matches('\\').to_ascii_lowercase();
 +        let s = s.trim().trim_matches('"').trim_end_matches('\\');
 +        // (an add-on's id keeps its case: it is the name of its folder. Only the names an add-on folder may have pass)
-+        if let Some(id) = s.get(..17).filter(|p| p.eq_ignore_ascii_case("rustyfiles:addon/")).map(|_| &s[17..]) {
++        const ADDON: &str = "rustyfiles:addon/";
++        if let Some(id) = s.get(..ADDON.len()).filter(|p| p.eq_ignore_ascii_case(ADDON)).map(|_| &s[ADDON.len()..]) {
 +            let plain = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
 +            return plain.then(|| Location::Addon(id.to_string()));
 +        }
@@ -3913,7 +3914,7 @@ index 59d3eab..103bfd2 100644
          match s.as_str() {
              THIS_PC_PARSING | "shell:mycomputerfolder" | "shell:::{20d04fe0-3aea-1069-a2d8-08002b30309d}" => Some(Self::this_pc()),
              HOME_SHELL_PARSING | "::{679f85cb-0220-4080-b29b-5540cc05aab6}" => Some(Self::Home),
-@@ -108,7 +116,7 @@ impl Location {
+@@ -108,7 +117,7 @@ impl Location {
              },
              Location::Search { root, .. } => Some(Location::Path(root.clone())),
              Location::DiskUsage(p) => Some(Location::Path(p.clone())),
@@ -3922,7 +3923,7 @@ index 59d3eab..103bfd2 100644
                  Some(Location::Home)
              }
              Location::Shell { parsing, .. } => Some(shell_parent(parsing)),
-@@ -129,6 +137,7 @@ impl Location {
+@@ -129,6 +138,7 @@ impl Location {
              Location::Shell { name, .. } => name.clone(),
              Location::DiskUsage(p) => crate::tr::tr("Disk kullanımı — {name}").replace("{name}", &display_name(p)),
              Location::Downloads => "HyperDownload".into(),
@@ -3930,7 +3931,7 @@ index 59d3eab..103bfd2 100644
              Location::Path(p) => display_name(p),
          }
      }
-@@ -355,6 +364,17 @@ impl History {
+@@ -355,6 +365,17 @@ impl History {
  mod tests {
      use super::*;
  
