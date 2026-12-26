@@ -28,25 +28,25 @@
     {
       "id": "mangodisk",
       "name": "MangoDisk",
-      "version": "3.0.2-r8",
+      "version": "3.0.3-r8",
       "license": "GPL-3.0-only",
       "source": "https://github.com/mitsa-ng/rustyfiles-addons",
       "update": "https://raw.githubusercontent.com/mitsa-ng/rustyfiles-addons/main/addons.json",
       "files": {
         "linux-x64": {
-          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/mangodisk-3.0.2-r8/mangodisk-3.0.2-r8-linux-x64.zip",
-          "sha256": "9d661da2757fbc9a0d8d10f627205a05290b2beca8e32c57287993afdadd7633",
-          "size": 16892141
+          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/mangodisk-3.0.3-r8/mangodisk-3.0.3-r8-linux-x64.zip",
+          "sha256": "5b7cce85d4a565fad5c15480d8110dbe432913d7d446f450ec3b7c0675969f6d",
+          "size": 16891428
         },
         "macos-arm64": {
-          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/mangodisk-3.0.2-r8/mangodisk-3.0.2-r8-macos-arm64.zip",
-          "sha256": "4877763afa7dd4cff9e4052021b8237d96e6831a8553246c80071d1e622c74e0",
-          "size": 15932220
+          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/mangodisk-3.0.3-r8/mangodisk-3.0.3-r8-macos-arm64.zip",
+          "sha256": "c88f4612c740939c77639a1cd4d9d23a29e09fcdd111efc3be0e5af9c08e79f9",
+          "size": 15933628
         },
         "x64": {
-          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/mangodisk-3.0.2-r8/mangodisk-3.0.2-r8-x64.zip",
-          "sha256": "ddead8a09f3888d64c6d8501dccc06154be58045ea57ba8bac39b6303b5d440f",
-          "size": 19330753
+          "url": "https://github.com/mitsa-ng/rustyfiles-addons/releases/download/mangodisk-3.0.3-r8/mangodisk-3.0.3-r8-x64.zip",
+          "sha256": "7be31687faddbb410100f24d378c7af19e21cfccfd7a56452160771a77c34dc3",
+          "size": 19332162
         }
       }
     }
